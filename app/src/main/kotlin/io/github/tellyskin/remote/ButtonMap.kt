@@ -40,7 +40,7 @@ sealed class Job(val text: String) {
         }
 
         /** More pictures at once would be too much for a slow TV. */
-        const val MOST = 4
+        const val MOST = 6
     }
 }
 

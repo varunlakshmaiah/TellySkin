@@ -7,6 +7,7 @@ import android.widget.TextView
 import io.github.tellyskin.camera.Camera
 import io.github.tellyskin.camera.CameraActivity
 import io.github.tellyskin.camera.defaultView
+import io.github.tellyskin.camera.multiCam
 import io.github.tellyskin.camera.saveCameraNumbers
 import io.github.tellyskin.remote.Job
 import org.junit.Assert.assertEquals
@@ -50,7 +51,7 @@ class CameraSettingsTest {
 
     @Test fun `without a recorder it offers only the setup`() {
         val home = settings()
-        assertTrue(!home.has("Camera 1") && !home.has("Several at once"))
+        assertTrue(!home.has("Camera 1") && !home.has("MultiCam"))
         home.row("Set up cameras").performClick()
         same(CameraActivity.intent(app, setup = true), home.opened())
     }
@@ -83,11 +84,31 @@ class CameraSettingsTest {
     @Test fun `several cameras open together`() {
         saveCameraNumbers(app, listOf(0, 1, 2, 3).map { Camera(it, "/live/$it") })
         val home = settings()
-        home.row("Several at once").performClick()
+        home.row("MultiCam").performClick()
         home.row("Camera 1").performClick()
         home.row("Camera 3").performClick()
         home.row("Use these cameras").performClick()
         same(CameraActivity.intent(app, Job.Cameras(listOf(1, 3))), home.opened())
+    }
+
+    @Test fun `MultiCam remembers its cameras`() {
+        saveCameraNumbers(app, listOf(0, 1, 2, 3).map { Camera(it, "/live/$it") })
+        val home = settings()
+        assertTrue(home.has("MultiCam. Choose two to 6 cameras"))
+        home.row("MultiCam").performClick()
+        home.row("Camera 1").performClick()
+        home.row("Camera 3").performClick()
+        home.row("Use these cameras").performClick()
+        assertEquals(listOf(1, 3), multiCam(app))
+        home.opened()
+        home.closeDownTo(null)
+        home.settings(HomeActivity.Part.CAMERAS)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue(home.has("MultiCam. Cameras 1, 3"))
+        home.row("MultiCam").performClick()
+        home.row("Camera 2").performClick()
+        home.row("Use these cameras").performClick()
+        same(CameraActivity.intent(app, Job.Cameras(listOf(1, 3, 2))), home.opened())
     }
 
     @Test fun `the Cameras icon can open one camera or several`() {
@@ -99,7 +120,7 @@ class CameraSettingsTest {
         assertEquals(listOf(2), defaultView(app))
         assertTrue(home.has("Default view. The Cameras icon opens: Camera 2"))
         home.row("Default view").performClick()
-        home.row("Several at once").performClick()
+        home.row("MultiCam").performClick()
         home.row("Camera 1").performClick()
         home.row("Camera 3").performClick()
         home.row("Use these cameras").performClick()

@@ -49,11 +49,11 @@ class CameraButtonTest {
     @After fun reset() { Buttons.map(app).reset(); Buttons.wizard = null }
 
     @Test fun `a button gets a group of cameras and then opens it`() {
-        saveCameraNumbers(app, (0..5).map { Camera(it, "") })
+        saveCameraNumbers(app, (0..7).map { Camera(it, "") })
         open()
-        choose("Button 0", "When pressed", "Cameras", "Several at once", "Camera 1", "Camera 2", "Camera 4", "Camera 5")
-        assertTrue("a fifth could be chosen", !row("Camera 3").isClickable)
-        choose("Camera 5", "Use these cameras")
+        choose("Button 0", "When pressed", "Cameras", "MultiCam", "Camera 1", "Camera 2", "Camera 4", "Camera 5", "Camera 6", "Camera 7")
+        assertTrue("a seventh could be chosen", !row("Camera 3").isClickable)
+        choose("Camera 5", "Camera 6", "Camera 7", "Use these cameras")
         press()
         choose("Keep")
         assertEquals(Job.Cameras(listOf(1, 2, 4)), Buttons.map(app).find(red)?.press)

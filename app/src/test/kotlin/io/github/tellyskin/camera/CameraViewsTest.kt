@@ -233,19 +233,89 @@ class CameraViewsTest {
         assertEquals(2, screen.pictures())
     }
 
+    private fun CameraActivity.press(vararg keys: Int) { for (key in keys) for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, key)) }
+    /** The cameras of the pictures, by the text on them. */
+    private fun CameraActivity.shown() = (0..5).filter { n -> window.decorView.all().any { it is TextView && it.text.lines()[0] == "Camera $n" && it.parent.javaClass.simpleName == "Tile" } }
+
     @Test fun `arrows and channel buttons go to the next camera`() {
         val screen = open(2).get()
         for ((key, name) in listOf(KeyEvent.KEYCODE_DPAD_RIGHT to "Camera 3", KeyEvent.KEYCODE_CHANNEL_UP to "Camera 4", KeyEvent.KEYCODE_DPAD_LEFT to "Camera 3", KeyEvent.KEYCODE_CHANNEL_DOWN to "Camera 2")) {
-            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) screen.dispatchKeyEvent(KeyEvent(action, key))
+            screen.press(key)
             assertTrue(name, screen.says(name))
         }
     }
 
-    @Test fun `from a group, right opens its first camera alone`() {
-        val screen = open(2, 4).get()
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) screen.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT))
-        assertEquals(1, screen.pictures())
-        assertTrue(screen.says("Camera 2"))
+    @Test fun `MultiCam comes after the last camera, with the cameras chosen for it`() {
+        saveMultiCam(app, listOf(2, 4))
+        val screen = open(5).get()
+        screen.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        assertEquals(listOf(2, 4), screen.shown())
+        screen.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        assertTrue(screen.pictures() == 1 && screen.says("All cameras"))
+        screen.press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertEquals(listOf(2, 4), screen.shown())
+        screen.press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertTrue(screen.pictures() == 1 && screen.says("Camera 5"))
+    }
+
+    @Test fun `MultiCam starts with the first four cameras when none were chosen`() {
+        val screen = open(5).get()
+        screen.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        assertEquals(listOf(1, 2, 3, 4), screen.shown())
+    }
+
+    @Test fun `in MultiCam, arrows choose a picture, OK opens it and Back returns`() {
+        val screen = open(1, 2, 3, 4).get()
+        screen.press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(screen.pictures() == 1 && screen.says("Camera 4"))
+        @Suppress("DEPRECATION") screen.onBackPressed()
+        assertEquals(listOf(1, 2, 3, 4), screen.shown())
+        screen.press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(screen.pictures() == 1 && screen.says("Camera 3"))
+        @Suppress("DEPRECATION") run { screen.onBackPressed(); screen.onBackPressed() }
+        assertTrue(screen.isFinishing)
+    }
+
+    @Test fun `Up from the top row, or Menu, offers how many pictures to show, and that is remembered`() {
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU)) {
+            saveMultiCam(app, listOf(4, 2))
+            val screen = open(4, 2).get()
+            screen.press(key)
+            fun pill(text: String) = screen.window.decorView.all().first { it.isShown && it.contentDescription == text }
+            assertTrue(!screen.says("Add or change cameras"))
+            pill("5 cameras at once").performClick()
+            assertEquals(5, screen.pictures())
+            assertEquals(listOf(4, 2, 1, 3, 5), multiCam(app))
+            pill("3 cameras at once").performClick()
+            assertEquals(listOf(4, 2, 1), multiCam(app))
+            assertEquals(listOf(1, 2, 4), screen.shown())
+        }
+    }
+
+    @Test fun `leaving MultiCam with its choices open does not keep them for a single camera`() {
+        val screen = open(1, 2).get()
+        screen.press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertTrue(screen.says("Camera 5") && !screen.says("Choose cameras"))
+        screen.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(screen.says("MultiCam") && screen.says("Add or change cameras"))
+    }
+
+    @Test fun `the cameras of MultiCam can be changed while watching`() {
+        val screen = open(1, 2).get()
+        screen.press(KeyEvent.KEYCODE_MENU)
+        fun click(text: String) = screen.window.decorView.all().last { it.isShown && it.contentDescription?.startsWith(text) == true }.performClick()
+        click("Choose cameras")
+        click("Camera 2"); click("Camera 5"); click("Use these cameras")
+        assertEquals(listOf(1, 5), screen.shown())
+        assertEquals(listOf(1, 5), multiCam(app))
+    }
+
+    @Test fun `a default of several cameras follows the changes in MultiCam, also one saved by an earlier version`() {
+        java.io.File(app.filesDir, "camera-view.txt").writeText("2,3")
+        assertEquals(listOf(2, 3), multiCam(app))
+        assertEquals(listOf(2, 3), open().get().shown())
+        saveMultiCam(app, listOf(1, 4, 5))
+        assertEquals(listOf(1, 4, 5), open().get().shown())
     }
 
     @Test fun `the home screen learns which cameras there are, but not the login`() {

@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -47,23 +48,28 @@ import io.github.tellyskin.theme.style
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-/** Shows the cameras: one, or up to four at once. It has its own process, so the home screen stays small. */
+/** Shows the cameras: one, or up to six at once in MultiCam. It has its own process, so the home screen stays small. */
 @OptIn(UnstableApi::class)
 class CameraActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val store by lazy { CameraStore(this) }
     private lateinit var root: FrameLayout
-    private lateinit var grid: LinearLayout
+    private lateinit var grid: Mosaic
     private lateinit var bar: Bar
     private var panel: SetupView? = null
     private var nvrs = emptyList<Nvr>()
     /** The cameras of all recorders, as one list. */
     private var cameras = emptyList<Camera>()
+    /** The place in the round of all cameras, with MultiCam after the last one. */
     private var at = 0
+    /** The picture in MultiCam that OK opens. */
+    private var chosen = 0
+    /** The group that Back returns to, and the picture that was opened from it. */
+    private var cameFrom: Pair<List<Camera>, Int>? = null
     private var tiles = emptyList<Tile>()
-    /** The numbers a button asked for, or the default view. */
-    private var wanted = emptyList<Int>()
+    /** The numbers a button asked for, or null for the default view. */
+    private var wanted: List<Int>? = null
     /** The buttons the user changed, so that those for cameras also work here. */
     private var buttons = ButtonMap({ "" }, {}, SystemClock::elapsedRealtime)
     private val presses = PressTracker()
@@ -77,7 +83,7 @@ class CameraActivity : Activity() {
         super.onCreate(savedInstanceState)
         // The player's own messages could hold the address with the login.
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
-        grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        grid = Mosaic(this)
         bar = Bar()
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -91,7 +97,7 @@ class CameraActivity : Activity() {
     }
 
     private fun read(intent: Intent) {
-        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers ?: defaultView(this)
+        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers
         settingUp = intent.getBooleanExtra(SETUP, false)
         val saved = intent.getStringExtra(BUTTONS).orEmpty()
         buttons = ButtonMap({ saved }, {}, SystemClock::elapsedRealtime)
@@ -141,32 +147,83 @@ class CameraActivity : Activity() {
         cameras = all.flatMap { it.cameras }.sortedBy { it.number }
         refused.clear()
         saveCameraNumbers(this, cameras)
-        bar.fill(cameras.map(::name))
     }
+
+    private fun pick(numbers: List<Int>) = numbers.mapNotNull { n -> cameras.find { it.number == n } }
+
+    /** Not the recorder's own view of all cameras. */
+    private val single get() = cameras.filter { it.number != 0 }
+
+    private fun multi() = pick(multiCam(this)).takeIf { it.size > 1 } ?: single.take(4)
+
+    /** All cameras, and MultiCam when there are several. */
+    private val round get() = cameras.size + if (single.size > 1) 1 else 0
 
     /** What the button asked for, without the cameras that are gone. Otherwise the first one. */
     private fun showWanted() {
         if (cameras.isEmpty()) return
-        display(wanted.mapNotNull { n -> cameras.find { it.number == n } }.ifEmpty { cameras.take(1) })
+        display((wanted ?: defaultView(this)).let(::pick).ifEmpty { cameras.take(1) })
         if (visible) start()
     }
 
     private fun name(camera: Camera) = cameraName(this, listOf(camera.number))
 
     private fun go(to: Int) {
-        display(listOf(cameras[to]))
+        display(if (to < cameras.size) listOf(cameras[to]) else multi())
         // Going quickly past cameras must not open a stream for each.
         later(NEXT, 300, ::start)
     }
 
-    /** Makes room for these cameras: one fills the screen, two are side by side, more are in two rows. */
+    /** Makes room for these cameras. */
     private fun display(shown: List<Camera>) {
         stop()
-        at = cameras.indexOf(shown[0])
+        // MultiCam has its own choices.
+        if (shown.size > 1 != tiles.size > 1) bar.close()
+        at = if (shown.size > 1) cameras.size else cameras.indexOf(shown[0])
+        chosen = 0
+        cameFrom = null
         tiles = shown.map { camera -> Tile(nvrs.first { camera in it.cameras }, camera, small = shown.size > 1) }
         grid.removeAllViews()
-        for (row in tiles.chunked(2)) grid.addView(LinearLayout(this).apply { for (tile in row) addView(tile, LinearLayout.LayoutParams(0, -1, 1f)) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (shown.size > 1) bar.group(cameraName(this, shown.map { it.number })) else bar.status(name(shown[0]), R.string.connecting)
+        tiles.forEach(grid::addView)
+        choose(0)
+        if (shown.size > 1) bar.group() else bar.status(name(shown[0]), R.string.connecting)
+    }
+
+    // --- MultiCam
+
+    /** Marks a picture. */
+    private fun choose(index: Int) {
+        chosen = index
+        tiles.forEachIndexed { i, tile -> tile.mark(tiles.size > 1 && i == index) }
+    }
+
+    private fun openChosen() {
+        val from = tiles.map { it.camera } to chosen
+        display(listOf(from.first[chosen]))
+        cameFrom = from
+        start()
+    }
+
+    private fun closeOpened(): Unit? = cameFrom?.let { (group, index) -> display(group); choose(index); start() }
+
+    private fun changeMulti(shown: List<Camera>) {
+        saveMultiCam(this, shown.map { it.number })
+        display(shown)
+        // Going quickly past the numbers must not open the streams for each.
+        later(NEXT, 300, ::start)
+    }
+
+    /** Fewer leaves out the last ones, more adds the next ones. */
+    private fun changeCount(count: Int) {
+        val now = tiles.map { it.camera }
+        changeMulti((now + (single - now.toSet())).take(count))
+        bar.open()
+    }
+
+    private fun chooseMulti(now: List<Int>, row: Int = 0) {
+        page(getString(R.string.several_cameras), getString(R.string.multicam_note, Job.MOST), single.map { it.number }.map { n ->
+            Row(cameraName(this, listOf(n)), on = n in now, run = { chooseMulti(if (n in now) now - n else now + n, single.indexOfFirst { it.number == n }) }.takeIf { n in now || now.size < Job.MOST })
+        } + Row(getString(R.string.use_cameras), if (now.size < 2) getString(R.string.choose_two) else cameraName(this, now), run = { show(null); changeMulti(pick(now)) }.takeIf { now.size > 1 }), back = ::leaveSetup).focusRow(row)
     }
 
     private fun start() {
@@ -191,6 +248,11 @@ class CameraActivity : Activity() {
             setShadowLayer(6f, 0f, 1f, Color.BLACK)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        /** A view of its own, because the video would cut holes into a foreground. */
+        private val frame = View(context).apply {
+            background = GradientDrawable().apply { setStroke((3 * resources.displayMetrics.density).toInt(), Color.WHITE) }
+            visibility = View.GONE
+        }
         private var player: ExoPlayer? = null
         private var path = camera.path
         private var tries = 0
@@ -202,7 +264,15 @@ class CameraActivity : Activity() {
             video.alpha = 0f
             addView(video, LayoutParams(-1, -1, Gravity.CENTER))
             val edge = (20 * resources.displayMetrics.density).toInt()
+            contentDescription = name(camera)
             if (small) addView(label, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(edge, edge, edge, edge) })
+            addView(frame, LayoutParams(-1, -1))
+            if (small) state(R.string.connecting)
+        }
+
+        fun mark(on: Boolean) {
+            frame.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
         }
 
         private fun state(text: Int, seconds: Int? = null) {
@@ -317,22 +387,31 @@ class CameraActivity : Activity() {
 
     @Suppress("OVERRIDE_DEPRECATION")
     @SuppressLint("GestureBackNavigation")
-    override fun onBackPressed() = panel?.close() ?: finish()
+    override fun onBackPressed() = panel?.close() ?: closeOpened() ?: finish()
 
     @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (panel != null || cameras.isEmpty()) return super.dispatchKeyEvent(event)
         if (onCameraButton(event)) return true
         if (bar.isOpen) bar.open()
-        // From a group, first to its first camera alone.
-        fun step(by: Int): () -> Unit = { go(if (tiles.size > 1) at else turn(at, by, cameras.size)) }
+        fun step(by: Int): () -> Unit = { go(turn(at, by, round)) }
+        // In MultiCam the arrows go from picture to picture. Up from the top row opens the choices.
+        fun arrow(x: Int, y: Int): (() -> Unit)? = when {
+            bar.isOpen -> if (y < 0) bar::close else null
+            tiles.size > 1 -> neighbour(places(tiles.size), chosen, x, y).let { to -> if (to != null) ({ choose(to) }) else if (y < 0) bar::open else ({}) }
+            y < 0 -> bar::open
+            x != 0 -> step(x)
+            else -> null
+        }
         val run: (() -> Unit)? = when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
             KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (bar.isOpen) null else step(1)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (bar.isOpen) null else step(-1)
-            KeyEvent.KEYCODE_DPAD_UP -> if (bar.isOpen) bar::close else bar::open
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (!bar.isOpen || opening) bar::open else null
+            KeyEvent.KEYCODE_DPAD_RIGHT -> arrow(1, 0)
+            KeyEvent.KEYCODE_DPAD_LEFT -> arrow(-1, 0)
+            KeyEvent.KEYCODE_DPAD_UP -> arrow(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> arrow(0, 1)
+            KeyEvent.KEYCODE_MENU -> if (bar.isOpen) bar::close else bar::open
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (opening) ({}) else if (bar.isOpen) null else if (tiles.size > 1) ::openChosen else bar::open
             KeyEvent.KEYCODE_BACK -> if (bar.isOpen || closing) bar::close else null
             else -> null
         }
@@ -383,27 +462,36 @@ class CameraActivity : Activity() {
             }, params(Box(0f, 700f, 1920f, 380f)))
         }
 
-        private var rename: View? = null
-
         /** Best done while looking at the picture, because then it is clear which camera it is. */
         private fun nameThis() = cameras[at].number.let { number ->
             askText(this@CameraActivity, R.string.camera_name, cameraNames(context)[number], NAME) {
                 nameCamera(context, number, it)
-                fill(cameras.map(::name))
                 title.text = cameraName(context, listOf(number))
                 close()
             }
         }
 
-        fun fill(names: List<String>) {
+        /** In MultiCam how many pictures to show and which, otherwise the cameras. Returns the one in use. */
+        private fun fill(): View? {
             list.removeAllViews()
-            names.forEachIndexed { i, name -> pill(name) { go(i) } }
-            rename = pill(getString(R.string.name_camera), ::nameThis)
+            if (tiles.size > 1) {
+                val counts = (2..minOf(Job.MOST, single.size)).associateWith { n -> pill("$n", getString(R.string.multicam_count, n), MosaicIcon(n)) { changeCount(n) } }
+                pill(getString(R.string.multicam_choose)) { chooseMulti(tiles.map { it.camera.number }) }
+                return counts[tiles.size]
+            }
+            val all = cameras.mapIndexed { i, camera -> pill(name(camera)) { go(i) } }
+            if (round > cameras.size) pill(getString(R.string.several_cameras)) { go(cameras.size) }
+            pill(getString(R.string.name_camera), run = ::nameThis)
             pill(getString(R.string.nvr_setup)) { search() }
+            return all[at]
         }
 
-        private fun pill(name: String, run: () -> Unit): View = TextView(context).apply {
+        private fun pill(name: String, about: String = name, icon: MosaicIcon? = null, run: () -> Unit): View = TextView(context).apply {
             text = name
+            contentDescription = about
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = 20
+            setCompoundDrawables(icon, null, null, null)
             style(30f, Color.WHITE, CLEAN)
             setPadding(36, 22, 36, 22)
             isFocusable = true
@@ -411,6 +499,7 @@ class CameraActivity : Activity() {
             fun paint(on: Boolean) {
                 background = GradientDrawable().apply { cornerRadius = 40f; setColor(if (on) Color.WHITE else 0x33FFFFFF) }
                 setTextColor(if (on) Color.BLACK else Color.WHITE)
+                icon?.color(if (on) Color.BLACK else Color.WHITE)
             }
             paint(false)
             setOnFocusChangeListener { _, on -> paint(on) }
@@ -428,16 +517,15 @@ class CameraActivity : Activity() {
         }
 
         /** Every picture of a group has its own label, so this stays away until it is opened. */
-        fun group(name: String) {
-            title.text = name
-            note.text = ""
+        fun group() {
+            title.text = getString(R.string.several_cameras)
+            note.text = getString(R.string.multicam_how)
             close()
         }
 
         fun open() {
             visibility = View.VISIBLE
-            rename?.visibility = if (tiles.size == 1) View.VISIBLE else View.GONE
-            if (!isOpen) { pills.visibility = View.VISIBLE; list.getChildAt(at)?.requestFocus() }
+            if (!isOpen) { pills.visibility = View.VISIBLE; fill()?.requestFocus() }
             main.removeCallbacks(hide)
             main.postDelayed(hide, SHOW_MS)
         }
@@ -461,7 +549,10 @@ class CameraActivity : Activity() {
     }
 
     private fun page(title: String, note: Int, rows: List<Row>, fields: List<Field> = emptyList(), problem: Int? = null, busy: Boolean = false, done: Int = 0, back: () -> Unit) =
-        SetupView(this, title, getString(note), problem?.let(::getString), busy, fields, rows, done, back).also(::show)
+        page(title, getString(note), rows, fields, problem, busy, done, back)
+
+    private fun page(title: String, note: String, rows: List<Row>, fields: List<Field> = emptyList(), problem: Int? = null, busy: Boolean = false, done: Int = 0, back: () -> Unit) =
+        SetupView(this, title, note, problem?.let(::getString), busy, fields, rows, done, back).also(::show)
 
     /** Back from the first setup screen: to the cameras, or out when there are none yet or Settings asked. */
     private fun leaveSetup() {

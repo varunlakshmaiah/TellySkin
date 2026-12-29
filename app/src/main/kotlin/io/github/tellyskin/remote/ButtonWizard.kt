@@ -13,6 +13,7 @@ import io.github.tellyskin.R
 import io.github.tellyskin.camera.CameraActivity
 import io.github.tellyskin.camera.cameraName
 import io.github.tellyskin.camera.cameraNumbers
+import io.github.tellyskin.camera.multiCam
 import io.github.tellyskin.home.HomeActivity
 import io.github.tellyskin.home.PanelView
 import io.github.tellyskin.home.Row
@@ -156,20 +157,21 @@ class ButtonWizard(private val home: HomeActivity) {
     /** Each camera, and several at once. With [now], the camera that is chosen already is marked. */
     fun cameraRows(now: List<Int>? = null, choose: (Job.Cameras) -> Unit): List<Row> {
         val all = cameraNumbers(home)
-        val several = Row(text(R.string.several_cameras), text(R.string.several_cameras_hint, Job.MOST)) { chooseGroup(all - 0, emptyList(), choose) }
+        val last = multiCam(home).filter { it in all }
+        val several = Row(text(R.string.several_cameras), last.ifEmpty { null }?.let { cameraName(home, it) } ?: text(R.string.several_cameras_hint, Job.MOST)) { chooseGroup(all - 0, last, choose) }
         return all.map { n -> Row(cameraName(home, listOf(n)), on = now?.let { it == listOf(n) }) { choose(Job.Cameras(listOf(n))) } } + listOfNotNull(several.takeIf { (all - 0).size > 1 })
     }
 
-    private fun chooseGroup(all: List<Int>, chosen: List<Int>, choose: (Job.Cameras) -> Unit, focusAt: Int = 0) {
+    private fun chooseGroup(all: List<Int>, chosen: List<Int>, choose: (Job.Cameras) -> Unit, focusAt: Int = -1) {
         val rows = all.mapIndexed { i, n ->
             val on = n in chosen
             Row(cameraName(home, listOf(n)), on = on, run = {
                 home.pop()
-                chooseGroup(all, if (on) chosen - n else (chosen + n).sorted(), choose, i)
+                chooseGroup(all, if (on) chosen - n else chosen + n, choose, i)
             }.takeIf { on || chosen.size < Job.MOST })
         }
         val done = Row(text(R.string.use_cameras), if (chosen.size < 2) text(R.string.choose_two) else cameraName(home, chosen), run = { choose(Job.Cameras(chosen)) }.takeIf { chosen.size > 1 })
-        home.panel(text(R.string.several_cameras), rows + done, text(R.string.several_cameras_hint, Job.MOST), animate = chosen.isEmpty() && focusAt == 0, focusAt = focusAt)
+        home.panel(text(R.string.several_cameras), rows + done, text(R.string.several_cameras_hint, Job.MOST), animate = focusAt < 0, focusAt = focusAt.coerceAtLeast(0))
     }
 
     /** Uses the change for 15 seconds and asks. With [now] it is kept without asking, for changes that cannot be tried here. */

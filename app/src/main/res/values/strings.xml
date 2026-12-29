@@ -182,8 +182,12 @@
     <string name="camera_group">Cameras %1$s</string>
     <string name="cameras_hint">One camera, or several at once</string>
     <string name="cameras_first">Set up your recorder first</string>
-    <string name="several_cameras">Several at once</string>
+    <string name="several_cameras">MultiCam</string>
     <string name="several_cameras_hint">Choose two to %1$d cameras</string>
+    <string name="multicam_how">Arrows and OK open a camera. Channel + and \u2212 go to the next one.</string>
+    <string name="multicam_count">%1$d cameras at once</string>
+    <string name="multicam_choose">Choose cameras</string>
+    <string name="multicam_note">Choose two to %1$d cameras. They appear in the order in which you choose them. With six, the first one is large.</string>
     <string name="use_cameras">Use these cameras</string>
     <string name="choose_two">Choose at least two</string>
     <string name="live">Live</string>

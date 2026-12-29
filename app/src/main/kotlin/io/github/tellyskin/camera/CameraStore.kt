@@ -83,9 +83,20 @@ private fun saveNumbers(file: File, numbers: List<Int>) = try {
 private fun numbersFile(context: Context) = File(context.filesDir, "cameras.txt")
 
 /** The cameras that the Cameras icon opens, or empty for the first one. A file, because both processes use it. */
-fun defaultView(context: Context): List<Int> = numbers(viewFile(context))
+fun defaultView(context: Context): List<Int> = numbers(viewFile(context)).let { if (it.size > 1) multiCam(context) else it }
 
-fun saveDefaultView(context: Context, numbers: List<Int>) = saveNumbers(viewFile(context), numbers)
+/** Several cameras stand for MultiCam, so the icon follows later changes to it. */
+fun saveDefaultView(context: Context, numbers: List<Int>) {
+    if (numbers.size > 1) saveMultiCam(context, numbers)
+    saveNumbers(viewFile(context), numbers)
+}
+
+/** The cameras chosen for MultiCam, or empty when none were. An earlier version kept them only as the default view. */
+fun multiCam(context: Context): List<Int> = numbers(multiFile(context)).ifEmpty { numbers(viewFile(context)).takeIf { it.size > 1 }.orEmpty() }
+
+fun saveMultiCam(context: Context, numbers: List<Int>) = saveNumbers(multiFile(context), numbers)
+
+private fun multiFile(context: Context) = File(context.filesDir, "camera-multi.txt")
 
 private fun viewFile(context: Context) = File(context.filesDir, "camera-view.txt")
 

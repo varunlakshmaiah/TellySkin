@@ -37,6 +37,7 @@ import io.github.tellyskin.camera.cameraNumbers
 import io.github.tellyskin.camera.defaultView
 import io.github.tellyskin.camera.nameCamera
 import io.github.tellyskin.camera.saveDefaultView
+import io.github.tellyskin.camera.saveMultiCam
 import io.github.tellyskin.remote.ButtonRunner
 import io.github.tellyskin.remote.ButtonWizard
 import io.github.tellyskin.remote.Buttons
@@ -536,9 +537,13 @@ class HomeActivity : Activity() {
         val setUp = { start(CameraActivity.intent(this, setup = true)) }
         val all = cameraNumbers(this)
         if (all.isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
+        val settings = overlays.lastOrNull()?.first
         val icon = defaultView(this).filter { it in all }.ifEmpty { all.take(1) }
         val default = Row(getString(R.string.default_view), getString(R.string.default_view_hint, cameraName(this, icon))) { chooseDefaultView(icon) }
-        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + listOfNotNull(default.takeIf { all.size > 1 }) + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+        return wizard.cameraRows { job ->
+            if (job.numbers.size > 1) { closeDownTo(settings); saveMultiCam(this, job.numbers); refreshSettings() }
+            start(CameraActivity.intent(this, job))
+        } + listOfNotNull(default.takeIf { all.size > 1 }) + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
     }
 
     private fun chooseDefaultView(now: List<Int>) {
