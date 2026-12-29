@@ -10,8 +10,8 @@ import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.util.UUID
 
-/** Something on the home network that says it is a camera or a recorder. */
-data class Device(val host: String, val name: String, val isRecorder: Boolean)
+/** Something on the home network that says it is a camera or a recorder. [service] is where it answers ONVIF without encryption. */
+data class Device(val host: String, val name: String, val isRecorder: Boolean, val service: String? = null)
 
 /** Reads one answer to [PROBE], or null when it says nothing about itself. */
 fun device(host: String, reply: String): Device? {
@@ -19,7 +19,8 @@ fun device(host: String, reply: String): Device? {
     val name = scopes.split(Regex("\\s+")).firstOrNull { "/name/" in it }?.substringAfter("/name/")?.let {
         try { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") } catch (e: IllegalArgumentException) { it }
     }
-    return Device(host, name?.trim()?.ifEmpty { null } ?: host, "/type/NVR" in scopes || "/type/NetworkVideoRecorder" in scopes)
+    return Device(host, name?.trim()?.ifEmpty { null } ?: host, "/type/NVR" in scopes || "/type/NetworkVideoRecorder" in scopes,
+        Regex("""<[^<>]*XAddrs[^>]*>([^<]*)<""").find(reply)?.groupValues?.get(1).orEmpty().split(Regex("\\s+")).firstNotNullOfOrNull { onHost(it, host) })
 }
 
 fun sorted(devices: List<Device>) = devices.distinctBy { it.host }.sortedWith(compareBy({ !it.isRecorder }, { it.name.lowercase() }))

@@ -13,6 +13,8 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.Color
 import android.graphics.PorterDuff
@@ -65,8 +67,8 @@ class ThemeView(
     private val names = mutableListOf<View>()
     private val glows = mutableListOf<View>()
     private val deep = mutableListOf<Pair<View, Layer.Image>>()
-    /** Lights in the selected app's colour, and how strong they are. */
-    private val lights = mutableListOf<Pair<GradientDrawable, Float>>()
+    /** Lights in the selected app's colour. */
+    private val lights = mutableListOf<SoftLight>()
     private val followers = mutableListOf<View>()
     private val labels = mutableListOf<TextView>()
     /** Large pictures of the selected app: for each layer one of every app. */
@@ -86,7 +88,6 @@ class ThemeView(
     private var tinting: ValueAnimator? = null
 
     init {
-        setBackgroundColor(Color.BLACK)
         for (layer in theme.layers) when (layer) {
             is Layer.Image -> addImage(layer)
             is Layer.Shade -> stage.addView(View(context).apply { background = gradient(layer) }, params(layer.box ?: FULL_SCREEN))
@@ -131,6 +132,19 @@ class ThemeView(
 
     /** Gives the lights and pictures that follow an app this colour instead. */
     fun light(color: Int) = tint(color)
+
+    /** The lowest picture when it is solid and always covers the whole stage, so nothing below it can be seen. */
+    private fun solidPicture() = (theme.layers.first() as? Layer.Image)
+        ?.takeIf { (it.box == null || it.box == FULL_SCREEN) && it.spin == 0f && it.stretch >= 0f && pictures[it.src]?.hasAlpha() == false }
+        ?.let { (stage.getChildAt(0) as ImageView).drawable as? BitmapDrawable }
+
+    /** Every time the whole screen is painted counts on a slow TV, so there is no black below a picture that hides it. */
+    override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
+        super.onSizeChanged(w, h, oldW, oldH)
+        val solid = solidPicture()?.takeIf { w * SCREEN_H == h * SCREEN_W }
+        solid?.paint?.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+        background = if (solid != null) null else ColorDrawable(Color.BLACK)
+    }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
@@ -180,7 +194,7 @@ class ThemeView(
         shownColor = color
         // A list's bar and a scale's needle have the theme's colour, so the name on them can be read.
         if (apps.layout == "title") (bar?.background as? GradientDrawable)?.setColor(color)
-        for ((light, strength) in lights) light.colors = fade(color, strength)
+        for (light in lights) light.color = color
         for ((view, tint) in tinted) {
             val c = when (tint) {
                 Tint.App -> color
@@ -276,24 +290,19 @@ class ThemeView(
     private fun roomFor(depth: Float, screen: Int) = 1 + abs(depth) * maxOf(items.size - 1, 0) / screen
 
     /** A circle stretched to its box, so the light fades out before every edge. */
-    private fun addLight(box: Box, colors: IntArray) = View(context).apply {
-        background = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = HALO / 2
-            this.colors = colors
-        }
+    private fun addLight(box: Box, light: SoftLight) = View(context).apply {
+        background = light
         scaleX = box.w / HALO
         scaleY = box.h / HALO
         stage.addView(this, params(Box(box.x + (box.w - HALO) / 2, box.y + (box.h - HALO) / 2, HALO, HALO)))
     }
 
     private fun addGlow(layer: Layer.Glow) {
-        val view = addLight(layer.box, fade(layer.color ?: shownColor, layer.strength))
-        if (layer.color == null) lights += view.background as GradientDrawable to layer.strength
+        val light = SoftLight(layer.color ?: shownColor, layer.strength)
+        val view = addLight(layer.box, light)
+        if (layer.color == null) lights += light
         if (layer.follow) followers += view
     }
-
-    private fun fade(color: Int, strength: Float) = FADE.map { (255 * it * strength).roundToInt() shl 24 or (color and 0xFFFFFF) }.toIntArray()
 
     private fun addName(layer: Layer.Name) {
         labels += TextView(context).apply {
@@ -400,7 +409,7 @@ class ThemeView(
                 background = GradientDrawable().apply { setColor(shelf.fill); cornerRadius = shelf.corner; shelf.line?.let { setStroke(1, it) } }
             }, params(Layouts.shelf(shelf, slots)))
         }
-        if (apps.focus.halo) halo = addLight(Box(0f, 0f, HALO, HALO), fade(shownColor, .8f)).also { lights += it.background as GradientDrawable to .8f }
+        if (apps.focus.halo) halo = SoftLight(shownColor, .8f).let { lights += it; addLight(Box(0f, 0f, HALO, HALO), it) }
         if (apps.reflect) slots.forEachIndexed { i, s -> mirrors += tile(items[i], s.w, s.h).also { stage.addView(it, params(Box(s.x, s.y + s.h + 8, s.w, s.h))) } }
         if (apps.layout == "row" && apps.show == "banner" && !apps.focus.halo) slots.forEachIndexed { i, s ->
             glows += View(context).apply {
@@ -589,7 +598,8 @@ class ThemeView(
             else -> GradientDrawable.Orientation.TOP_BOTTOM
         },
         intArrayOf(layer.from, layer.to),
-    )
+        // Smoothing its steps takes a Fire TV Stick longer than drawing the picture below, which hides them.
+    ).apply { setDither(false) }
 
     companion object {
         private val FULL_SCREEN = Box(0f, 0f, SCREEN_W.toFloat(), SCREEN_H.toFloat())
@@ -599,8 +609,6 @@ class ThemeView(
         private val STAYS = setOf("title", "strip")
         /** Lights are drawn this large and then stretched. */
         private const val HALO = 256f
-        /** How a light gets weaker from its middle to its edge. */
-        private val FADE = listOf(1f, .72f, .42f, .2f, .07f, 0f)
         /** Between the rope and the paper of a tag. */
         private const val STRING = 40f
 
@@ -609,7 +617,8 @@ class ThemeView(
             // Hardware pictures live only in graphics memory, not twice.
             val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
             return theme.pictures.mapNotNull { src ->
-                BitmapFactory.decodeFile(File(folder, src).path, options)?.let { src to it }
+                // A photo added on this TV has its whole path.
+                BitmapFactory.decodeFile(folder.resolve(src).path, options)?.let { src to it }
             }.toMap()
         }
     }

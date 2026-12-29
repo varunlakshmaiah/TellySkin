@@ -15,7 +15,8 @@ import java.io.File
 fun Context.saved() = getSharedPreferences("home", Context.MODE_PRIVATE)!!
 
 fun Context.themeStore() = saved().let { saved ->
-    ThemeStore(File(filesDir, "themes"), { saved.getString("theme", null) }, { saved.edit().putString("theme", it).apply() }) {
+    ThemeStore(File(filesDir, "themes"), { saved.getString("theme", null) }, { saved.edit().putString("theme", it).apply() },
+        { saved.getString("wallpaper.$it", null) }, { id, key -> saved.edit().putString("wallpaper.$id", key).apply() }) {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeStream(it, null, o)
         if (o.outWidth > 0) Size(o.outWidth, o.outHeight) else null

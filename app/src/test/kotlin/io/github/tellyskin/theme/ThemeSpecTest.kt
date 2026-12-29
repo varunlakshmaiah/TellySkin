@@ -119,4 +119,36 @@ class ThemeSpecTest {
         assertEquals(Shelf(0x22FFFFFF, pad = 32f, corner = 44f), apps.shelf)
         assertEquals(Focus(1.12f, 18f, appRing = true, halo = true), apps.focus)
     }
+
+    private val heroes = example.replace("\"layers\":", "\"wallpapers\": [{ \"name\": \"Night\", \"src\": \"images/back.webp\" }, { \"name\": \"Day\", \"src\": \"images/day.webp\" }], \"layers\":")
+    private fun ThemeSpec.images() = layers.filterIsInstance<Layer.Image>().map { it.src }
+
+    @Test fun `a theme can bring several wallpapers`() {
+        assertEquals(listOf(Wallpaper("images/back.webp", "Night"), Wallpaper("images/day.webp", "Day")), ThemeSpec.parse(heroes).wallpapers)
+        assertEquals(emptyList<Wallpaper>(), ThemeSpec.parse(example).wallpapers)
+        for (bad in listOf("\"images/day.webp\"" to "\"../day.webp\"", "\"Day\"" to "\"\"")) refusal(heroes.replace(bad.first, bad.second))
+        refusal(example.replace("\"layers\":", "\"wallpapers\": {}, \"layers\":"))
+    }
+
+    @Test fun `a wallpaper takes the place of all pictures, and everything else stays`() {
+        val theme = ThemeSpec.parse(heroes)
+        val day = theme.with("images/day.webp")
+        assertEquals(listOf("images/day.webp"), day.images())
+        assertEquals("behind everything", Layer.Image("images/day.webp"), day.layers.first())
+        assertEquals(theme.layers.filter { it !is Layer.Image }, day.layers.drop(1))
+        assertEquals("the theme's first picture is its own look", theme.layers, theme.with("images/back.webp").layers)
+    }
+
+    @Test fun `with a marked picture only that one changes, where it is and as it moves`() {
+        val theme = ThemeSpec.parse(heroes.replace("\"depth\": -5", "\"depth\": -5, \"wallpaper\": true"))
+        val day = theme.with("images/day.webp")
+        assertEquals(listOf("images/day.webp", "images/hero.webp"), day.images())
+        assertEquals(-5f, (day.layers.first() as Layer.Image).depth)
+    }
+
+    @Test fun `a photo is darkened a little so the names can be read`() {
+        val layers = ThemeSpec.parse(example).with("/data/photo.jpg", darken = true).layers
+        assertEquals("/data/photo.jpg", (layers[0] as Layer.Image).src)
+        assertTrue(layers[1] is Layer.Shade)
+    }
 }

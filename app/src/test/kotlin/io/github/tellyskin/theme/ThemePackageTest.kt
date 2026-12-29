@@ -109,4 +109,16 @@ class ThemePackageTest {
     }
 
     private companion object { const val MB = 1024 * 1024 }
+
+    private fun withWallpapers(count: Int) = good + (1..count).associate { "images/w$it.webp" to "1920x1080".toByteArray() } +
+        ("theme.json" to example.replace("\"layers\":", "\"wallpapers\": [" + (1..count).joinToString { "{ \"name\": \"W$it\", \"src\": \"images/w$it.webp\" }" } + "], \"layers\":").toByteArray())
+
+    @Test fun `thirty wallpapers are fine, because only one is loaded at a time`() {
+        assertEquals(30, install(zip(withWallpapers(30))).wallpapers.size)
+    }
+
+    @Test fun `every wallpaper is checked`() {
+        assertEquals("w2.webp is missing", refusal(zip(withWallpapers(3) - "images/w2.webp")))
+        assertEquals("w3.webp is too large: 3840x2160, limit 1920x1080", refusal(zip(withWallpapers(3) + ("images/w3.webp" to "3840x2160".toByteArray()))))
+    }
 }

@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.horizon",
+  "name": "Horizon",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "colors": {
+    "text": "#F6F3EE",
+    "accent": "#FFFFFF",
+    "onAccent": "#0A0A0C",
+    "panel": "#050609"
+  },
+  "font": "clean",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/sea.webp",
+      "depth": 14
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        52
+      ],
+      "size": 120,
+      "date": true
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        96,
+        806,
+        1728,
+        136
+      ],
+      "show": "banner",
+      "spacing": 24,
+      "focus": {
+        "scale": 1.16,
+        "lift": 16,
+        "ring": "accent"
+      }
+    }
+  ]
+}

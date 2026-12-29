@@ -18,6 +18,11 @@ class DiscoveryTest {
         device("192.168.1.20", reply("onvif://www.onvif.org/name/Tapo%20C200").replace("<d:Scopes>", "<d:Scopes MatchBy=\"x\">")),
     )
 
+    @Test fun `keeps where to ask for the video, at the address that answered`() = assertEquals(
+        "http://192.168.1.40:8000/onvif/device_service",
+        device("192.168.1.40", reply("onvif://www.onvif.org/name/CS-H9c").replace("https://192.168.1.10:2443/onvif/device_service", "https://10.0.0.1/x http://10.0.0.1:8000/onvif/device_service"))?.service,
+    )
+
     @Test fun `an answer without a name shows the address`() =
         assertEquals("192.168.1.30", device("192.168.1.30", reply("onvif://www.onvif.org/type/ptz"))?.name)
 

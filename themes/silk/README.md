@@ -1,6 +1,6 @@
-# Silk
+# Ribbons
 
-![Silk theme for TellySkin](preview.webp)
+![Ribbons theme for TellySkin](preview.webp)
 
 Ribbons of light in the selected app's colour. The selected app is a large card, the next ones wait beside it.
 

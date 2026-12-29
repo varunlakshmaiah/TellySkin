@@ -28,8 +28,8 @@ object AppCatalog {
 
     /** First choices for a new home screen, when they are installed. Everything can be changed later. */
     private val POPULAR = listOf(
-        "com.tcl.tv", "com.google.android.tv", "com.netflix.ninja", "com.google.android.youtube.tv",
-        "com.amazon.amazonvideo.livingroom", "in.startv.hotstar", "com.graymatrix.did", "com.htlabs.ottplay",
+        "com.tcl.tv", "com.google.android.tv", "com.netflix.ninja", "com.google.android.youtube.tv", "com.amazon.firetv.youtube",
+        "com.amazon.amazonvideo.livingroom", "com.amazon.firebat", "in.startv.hotstar", "com.graymatrix.did", "com.htlabs.ottplay",
         "com.disney.disneyplus", "com.spotify.tv.android",
     )
 

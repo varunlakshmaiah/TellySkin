@@ -107,9 +107,9 @@ class ButtonMapTest {
         assertNull(Job.parse(null))
     }
 
-    @Test fun `a button can show one camera, or up to four at once`() {
+    @Test fun `a button can show one camera, or up to six at once`() {
         for (job in listOf(Job.Cameras(listOf(0)), Job.Cameras(listOf(3)), Job.Cameras(listOf(1, 2, 5, 8)))) assertEquals(job, Job.parse(job.text))
-        for (bad in listOf("cameras:", "cameras:x", "cameras:1,", "cameras:-1", "cameras:65", "cameras:1,1", "cameras:1,2,3,4,5")) assertNull(bad, Job.parse(bad))
+        for (bad in listOf("cameras:", "cameras:x", "cameras:1,", "cameras:-1", "cameras:65", "cameras:1,1", "cameras:1,2,3,4,5,6,7")) assertNull(bad, Job.parse(bad))
     }
 
     // --- short and long presses

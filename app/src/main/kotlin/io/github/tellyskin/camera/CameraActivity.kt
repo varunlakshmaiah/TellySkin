@@ -17,13 +17,13 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -33,7 +33,6 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import io.github.tellyskin.R
-import io.github.tellyskin.home.PanelView
 import io.github.tellyskin.home.Row
 import io.github.tellyskin.home.askText
 import io.github.tellyskin.remote.ButtonMap
@@ -44,37 +43,48 @@ import io.github.tellyskin.remote.PressTracker
 import io.github.tellyskin.theme.Box
 import io.github.tellyskin.theme.CLEAN
 import io.github.tellyskin.theme.StageView
-import io.github.tellyskin.theme.ThemeSpec
 import io.github.tellyskin.theme.style
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-/** Shows the cameras of one recorder: one, or up to four at once. It has its own process, so the home screen stays small. */
+/** Shows the cameras: one, or up to six at once in MultiCam. It has its own process, so the home screen stays small. */
 @OptIn(UnstableApi::class)
 class CameraActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val store by lazy { CameraStore(this) }
     private lateinit var root: FrameLayout
-    private lateinit var grid: LinearLayout
+    private lateinit var grid: Mosaic
     private lateinit var bar: Bar
-    private var panel: PanelView? = null
-    private var nvr: Nvr? = null
+    private var panel: SetupView? = null
+    private var nvrs = emptyList<Nvr>()
+    /** The cameras of all recorders, as one list. */
+    private var cameras = emptyList<Camera>()
+    /** The place in the round of all cameras, with MultiCam after the last one. */
     private var at = 0
+    /** The picture in MultiCam that OK opens. */
+    private var chosen = 0
+    /** The arrows move the chosen picture itself, until OK or Back. */
+    private var moving = false
+    /** The group that Back returns to, and the picture that was opened from it. */
+    private var cameFrom: Pair<List<Camera>, Int>? = null
     private var tiles = emptyList<Tile>()
-    /** The numbers a button asked for. */
-    private var wanted = emptyList<Int>()
+    /** The numbers a button asked for, or null for the default view. */
+    private var wanted: List<Int>? = null
     /** The buttons the user changed, so that those for cameras also work here. */
     private var buttons = ButtonMap({ "" }, {}, SystemClock::elapsedRealtime)
     private val presses = PressTracker()
-    /** Set once the recorder refuses the login. Nothing sends it again while this screen stays open. */
-    @Volatile private var refused: Answer? = null
+    /** The recorders that refused the login. Nothing sends it to them again while this screen stays open. */
+    private val refused = ConcurrentHashMap<Nvr, Answer>()
     private var visible = false
+    /** Settings asked for the setup, so Back returns there and not to the cameras. */
+    private var settingUp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The player's own messages could hold the address with the login.
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
-        grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        grid = Mosaic(this)
         bar = Bar()
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -83,11 +93,13 @@ class CameraActivity : Activity() {
         }
         setContentView(root)
         read(intent)
-        store.load()?.let(::watch) ?: search()
+        store.load().ifEmpty { null }?.let(::watch)
+        if (settingUp || nvrs.isEmpty()) search()
     }
 
     private fun read(intent: Intent) {
-        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers.orEmpty()
+        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers
+        settingUp = intent.getBooleanExtra(SETUP, false)
         val saved = intent.getStringExtra(BUTTONS).orEmpty()
         buttons = ButtonMap({ saved }, {}, SystemClock::elapsedRealtime)
     }
@@ -96,7 +108,8 @@ class CameraActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         read(intent)
-        if (nvr == null) return
+        if (settingUp) return search()
+        if (nvrs.isEmpty()) return
         show(null)
         showWanted()
     }
@@ -113,7 +126,7 @@ class CameraActivity : Activity() {
         visible = false
         stop()
         // Coming back is a new try, for a login that was put right in the recorder.
-        refused = null
+        refused.clear()
     }
 
     override fun onDestroy() {
@@ -124,39 +137,114 @@ class CameraActivity : Activity() {
 
     // --- playing
 
-    private fun watch(new: Nvr) {
-        nvr = new
-        refused = null
-        saveCameraNumbers(this, new.cameras)
+    private fun watch(all: List<Nvr>) {
+        use(all)
         show(null)
-        bar.fill(new.cameras.map(::name))
         showWanted()
     }
 
+    private fun use(all: List<Nvr>) {
+        nvrs = all
+        cameras = all.flatMap { it.cameras }.sortedBy { it.number }
+        refused.clear()
+        saveCameraNumbers(this, cameras)
+    }
+
+    private fun pick(numbers: List<Int>) = numbers.mapNotNull { n -> cameras.find { it.number == n } }
+
+    /** Not the recorder's own view of all cameras. */
+    private val single get() = cameras.filter { it.number != 0 }
+
+    private fun multi() = pick(multiCam(this)).takeIf { it.size > 1 } ?: single.take(4)
+
+    /** All cameras, and MultiCam when there are several. */
+    private val round get() = cameras.size + if (single.size > 1) 1 else 0
+
     /** What the button asked for, without the cameras that are gone. Otherwise the first one. */
     private fun showWanted() {
-        val cameras = nvr?.cameras ?: return
-        display(wanted.mapNotNull { n -> cameras.find { it.number == n } }.ifEmpty { cameras.take(1) })
+        if (cameras.isEmpty()) return
+        display((wanted ?: defaultView(this)).let(::pick).ifEmpty { cameras.take(1) })
         if (visible) start()
     }
 
     private fun name(camera: Camera) = cameraName(this, listOf(camera.number))
 
     private fun go(to: Int) {
-        val cameras = nvr?.cameras ?: return
-        display(listOf(cameras[to]))
+        display(if (to < cameras.size) listOf(cameras[to]) else multi())
         // Going quickly past cameras must not open a stream for each.
         later(NEXT, 300, ::start)
     }
 
-    /** Makes room for these cameras: one fills the screen, two are side by side, more are in two rows. */
-    private fun display(cameras: List<Camera>) {
+    /** Makes room for these cameras. */
+    private fun display(shown: List<Camera>) {
         stop()
-        at = nvr!!.cameras.indexOf(cameras[0])
-        tiles = cameras.map { Tile(it, small = cameras.size > 1) }
+        // MultiCam has its own choices.
+        if (shown.size > 1 != tiles.size > 1) bar.close()
+        at = if (shown.size > 1) cameras.size else cameras.indexOf(shown[0])
+        chosen = 0
+        cameFrom = null
+        tiles = shown.map { camera -> Tile(nvrs.first { camera in it.cameras }, camera, small = shown.size > 1) }
         grid.removeAllViews()
-        for (row in tiles.chunked(2)) grid.addView(LinearLayout(this).apply { for (tile in row) addView(tile, LinearLayout.LayoutParams(0, -1, 1f)) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (cameras.size > 1) bar.group(cameraName(this, cameras.map { it.number })) else bar.status(name(cameras[0]), R.string.connecting)
+        tiles.forEach(grid::addView)
+        grid.order = tiles
+        moving = false
+        choose(0)
+        if (shown.size > 1) bar.group() else bar.status(name(shown[0]), R.string.connecting)
+    }
+
+    // --- MultiCam
+
+    /** Marks a picture, which is then the one that is heard. */
+    private fun choose(index: Int) {
+        chosen = index
+        if (tiles.size < 2) return
+        // First the old one lets go of the sound.
+        tiles.forEachIndexed { i, tile -> if (i != index) tile.mark(false) }
+        tiles[index].mark(true)
+    }
+
+    private fun move(on: Boolean) {
+        moving = on
+        bar.close()
+        tiles[chosen].showMoving(on)
+    }
+
+    /** Changes places with the next picture in that direction. */
+    private fun moveChosen(x: Int, y: Int) {
+        val to = neighbour(places(tiles.size), chosen, x, y) ?: return
+        tiles = tiles.toMutableList().also { it[chosen] = tiles[to]; it[to] = tiles[chosen] }
+        chosen = to
+        grid.order = tiles
+        saveMultiCam(this, tiles.map { it.camera.number })
+    }
+
+    private fun openChosen() {
+        val from = tiles.map { it.camera } to chosen
+        display(listOf(from.first[chosen]))
+        cameFrom = from
+        start()
+    }
+
+    private fun closeOpened(): Unit? = cameFrom?.let { (group, index) -> display(group); choose(index); start() }
+
+    private fun changeMulti(shown: List<Camera>) {
+        saveMultiCam(this, shown.map { it.number })
+        display(shown)
+        // Going quickly past the numbers must not open the streams for each.
+        later(NEXT, 300, ::start)
+    }
+
+    /** Fewer leaves out the last ones, more adds the next ones. */
+    private fun changeCount(count: Int) {
+        val now = tiles.map { it.camera }
+        changeMulti((now + (single - now.toSet())).take(count))
+        bar.open()
+    }
+
+    private fun chooseMulti(now: List<Int>, row: Int = 0) {
+        page(getString(R.string.several_cameras), getString(R.string.multicam_note, Job.MOST), single.map { it.number }.map { n ->
+            Row(cameraName(this, listOf(n)), on = n in now, run = { chooseMulti(if (n in now) now - n else now + n, single.indexOfFirst { it.number == n }) }.takeIf { n in now || now.size < Job.MOST })
+        } + Row(getString(R.string.use_cameras), if (now.size < 2) getString(R.string.choose_two) else cameraName(this, now), run = { show(null); changeMulti(pick(now)) }.takeIf { now.size > 1 }), back = ::leaveSetup).focusRow(row)
     }
 
     private fun start() {
@@ -171,8 +259,8 @@ class CameraActivity : Activity() {
 
     private fun later(kind: Any, ms: Long, run: () -> Unit) = main.postAtTime(run, kind, SystemClock.uptimeMillis() + ms)
 
-    /** The picture of one camera. A [small] one shares the screen: it has its own label, no sound, and a lighter stream. */
-    private inner class Tile(val camera: Camera, val small: Boolean) : FrameLayout(this@CameraActivity) {
+    /** The picture of one camera. A [small] one shares the screen: it has its own label, a lighter stream, and sound only while it is chosen. */
+    private inner class Tile(val nvr: Nvr, val camera: Camera, val small: Boolean) : FrameLayout(this@CameraActivity) {
         private val video = SurfaceView(context)
         private val label = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -181,28 +269,68 @@ class CameraActivity : Activity() {
             setShadowLayer(6f, 0f, 1f, Color.BLACK)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        private val edgeWidth = (3 * resources.displayMetrics.density).toInt()
+        private val edge = GradientDrawable().apply { setStroke(edgeWidth, Color.WHITE) }
+        /** A view of its own, because the video would cut holes into a foreground. */
+        private val frame = View(context).apply {
+            background = edge
+            visibility = View.GONE
+        }
         private var player: ExoPlayer? = null
         private var path = camera.path
         private var tries = 0
         /** Goes up with every stop, so that late answers for an earlier start are ignored. */
         @Volatile private var turn = 0
+        /** Width by height of the video, or 0 when it is not known yet. */
+        private var shape = 0f
+
+        /** The video fills this picture as far as its shape allows, also after it moved to a place of another size. */
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val (width, height) = MeasureSpec.getSize(widthSpec) to MeasureSpec.getSize(heightSpec)
+            if (shape > 0) video.layoutParams.let { it.width = minOf(width, (height * shape).toInt()); it.height = minOf(height, (width / shape).toInt()) }
+            super.onMeasure(widthSpec, heightSpec)
+        }
+
         val hasPicture get() = video.alpha == 1f
 
         init {
             video.alpha = 0f
             addView(video, LayoutParams(-1, -1, Gravity.CENTER))
-            val edge = (20 * resources.displayMetrics.density).toInt()
-            if (small) addView(label, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(edge, edge, edge, edge) })
+            val margin = (20 * resources.displayMetrics.density).toInt()
+            contentDescription = name(camera)
+            if (small) addView(label, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(margin, margin, margin, margin) })
+            addView(frame, LayoutParams(-1, -1))
+            if (small) state(R.string.connecting)
         }
+
+        /** Shows and lets hear that this picture is the chosen one. */
+        fun mark(on: Boolean) {
+            heard = on
+            player?.listen(on)
+            frame.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
+
+        /** What the label says below the name. */
+        private var line = ""
 
         private fun state(text: Int, seconds: Int? = null) {
             if (!small) return bar.status(name(camera), text, seconds)
-            label.text = if (text == R.string.live) name(camera) else name(camera) + "\n" + stateText(text, seconds)
+            line = if (text == R.string.live) "" else stateText(text, seconds)
+            if (!moved) label.text = listOf(name(camera), line).filter { it.isNotEmpty() }.joinToString("\n")
+        }
+
+        private var moved = false
+
+        fun showMoving(on: Boolean) {
+            moved = on
+            edge.setStroke(edgeWidth * if (on) 2 else 1, if (on) MOVING else Color.WHITE)
+            label.text = listOf(name(camera), if (on) getString(R.string.multicam_moving) else line).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
         fun start() {
             stop()
-            refused?.let { return state(reason(it)) }
+            refused[nvr]?.let { return state(reason(it)) }
             state(R.string.connecting)
             // Asking first sends a changed password once. Each player would send it again, and that can lock the account.
             ask()
@@ -217,17 +345,24 @@ class CameraActivity : Activity() {
             video.keepScreenOn = false
         }
 
+        /** Every picture has its sound ready, but only one is heard. Turning the sound itself on and off would restart the stream. */
+        private var heard = !small
+
+        private fun ExoPlayer.listen(on: Boolean) {
+            volume = if (on) 1f else 0f
+            // Only the one that is heard asks for the sound, or the others would pause it.
+            setAudioAttributes(AudioAttributes.DEFAULT, on)
+        }
+
         private fun play() {
-            val nvr = nvr ?: return
             player = ExoPlayer.Builder(context)
                 .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(500, 1_500, 250, 500).build())
-                .setAudioAttributes(AudioAttributes.DEFAULT, !small)
                 .build().apply {
-                    trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, small).build()
+                    listen(heard)
                     setVideoSurfaceView(video)
                     addListener(Watcher(this))
                     // Over TCP, because lost packets on Wi-Fi would break the picture.
-                    setMediaSource(RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(MediaItem.fromUri(nvr.url(path))))
+                    setMediaSource(RtspMediaSource.Factory().setForceUseRtpTcp(true).setSocketFactory(RepairingSockets).createMediaSource(MediaItem.fromUri(nvr.url(path))))
                     playWhenReady = true
                     prepare()
                 }
@@ -257,15 +392,14 @@ class CameraActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // Only the kind of error: its text can hold the address with the login.
-                Log.w("TellySkin", "Camera stream stopped: ${error.errorCodeName}")
+                Log.w("TellySkin", "Camera ${camera.number} stopped: ${reasons(error)}")
                 if (from === player) retry()
             }
 
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width == 0 || size.height == 0 || from !== player) return
-                val shape = size.width * size.pixelWidthHeightRatio / size.height
-                video.layoutParams = LayoutParams(minOf(width, (height * shape).toInt()), minOf(height, (width / shape).toInt()), Gravity.CENTER)
+                shape = size.width * size.pixelWidthHeightRatio / size.height
+                requestLayout()
             }
         }
 
@@ -278,13 +412,12 @@ class CameraActivity : Activity() {
         }
 
         private fun ask() {
-            val nvr = nvr ?: return
             val mine = turn
             worker.execute {
                 if (mine != turn) return@execute
-                val (answer, found) = refused?.let { it to path } ?: nvr.find(camera, small)
+                val (answer, found) = refused[nvr]?.let { it to path } ?: nvr.find(camera, small)
                 // Trying a refused login again would lock the account.
-                if (answer == Answer.DENIED || answer == Answer.LOGIN_TYPE) refused = answer
+                if (answer == Answer.DENIED || answer == Answer.LOGIN_TYPE) refused[nvr] = answer
                 main.post {
                     if (mine != turn || !visible) return@post
                     when (answer) {
@@ -310,23 +443,40 @@ class CameraActivity : Activity() {
 
     @Suppress("OVERRIDE_DEPRECATION")
     @SuppressLint("GestureBackNavigation")
-    override fun onBackPressed() = panel?.close() ?: finish()
+    override fun onBackPressed() = panel?.close() ?: closeOpened() ?: finish()
 
     @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val cameras = nvr?.cameras
-        if (panel != null || cameras == null) return super.dispatchKeyEvent(event)
+        if (panel != null || cameras.isEmpty()) return super.dispatchKeyEvent(event)
         if (onCameraButton(event)) return true
         if (bar.isOpen) bar.open()
-        // From a group, first to its first camera alone.
-        fun step(by: Int): () -> Unit = { go(if (tiles.size > 1) at else turn(at, by, cameras.size)) }
-        val run: (() -> Unit)? = when (event.keyCode) {
+        fun step(by: Int): () -> Unit = { go(turn(at, by, round)) }
+        // In MultiCam the arrows go from picture to picture. Up from the top row opens the choices.
+        fun arrow(x: Int, y: Int): (() -> Unit)? = when {
+            bar.isOpen -> if (y < 0) bar::close else null
+            tiles.size > 1 -> neighbour(places(tiles.size), chosen, x, y).let { to -> if (to != null) ({ choose(to) }) else if (y < 0) bar::open else ({}) }
+            y < 0 -> bar::open
+            x != 0 -> step(x)
+            else -> null
+        }
+        val run: (() -> Unit)? = if (moving) when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ({ moveChosen(1, 0) })
+            KeyEvent.KEYCODE_DPAD_LEFT -> ({ moveChosen(-1, 0) })
+            KeyEvent.KEYCODE_DPAD_DOWN -> ({ moveChosen(0, 1) })
+            KeyEvent.KEYCODE_DPAD_UP -> ({ moveChosen(0, -1) })
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU -> ({ move(false) })
             KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
             KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (bar.isOpen) null else step(1)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (bar.isOpen) null else step(-1)
-            KeyEvent.KEYCODE_DPAD_UP -> if (bar.isOpen) bar::close else bar::open
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (!bar.isOpen || opening) bar::open else null
+            else -> null
+        } else when (event.keyCode) {
+            KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> arrow(1, 0)
+            KeyEvent.KEYCODE_DPAD_LEFT -> arrow(-1, 0)
+            KeyEvent.KEYCODE_DPAD_UP -> arrow(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> arrow(0, 1)
+            KeyEvent.KEYCODE_MENU -> if (bar.isOpen) bar::close else bar::open
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (opening) ({}) else if (bar.isOpen) null else if (tiles.size > 1) ::openChosen else bar::open
             KeyEvent.KEYCODE_BACK -> if (bar.isOpen || closing) bar::close else null
             else -> null
         }
@@ -377,14 +527,37 @@ class CameraActivity : Activity() {
             }, params(Box(0f, 700f, 1920f, 380f)))
         }
 
-        fun fill(names: List<String>) {
-            list.removeAllViews()
-            names.forEachIndexed { i, name -> pill(name) { go(i) } }
-            pill(getString(R.string.nvr_setup)) { search() }
+        /** Best done while looking at the picture, because then it is clear which camera it is. */
+        private fun nameThis() = cameras[at].number.let { number ->
+            askText(this@CameraActivity, R.string.camera_name, cameraNames(context)[number], NAME) {
+                nameCamera(context, number, it)
+                title.text = cameraName(context, listOf(number))
+                close()
+            }
         }
 
-        private fun pill(name: String, run: () -> Unit) = list.addView(TextView(context).apply {
+        /** In MultiCam how many pictures to show and which, otherwise the cameras. Returns the one in use. */
+        private fun fill(): View? {
+            list.removeAllViews()
+            if (tiles.size > 1) {
+                val counts = (2..minOf(Job.MOST, single.size)).associateWith { n -> pill("$n", getString(R.string.multicam_count, n), MosaicIcon(n)) { changeCount(n) } }
+                pill(getString(R.string.multicam_choose)) { chooseMulti(tiles.map { it.camera.number }) }
+                pill(getString(R.string.multicam_move)) { move(true) }
+                return counts[tiles.size]
+            }
+            val all = cameras.mapIndexed { i, camera -> pill(name(camera)) { go(i) } }
+            if (round > cameras.size) pill(getString(R.string.several_cameras)) { go(cameras.size) }
+            pill(getString(R.string.name_camera), run = ::nameThis)
+            pill(getString(R.string.nvr_setup)) { search() }
+            return all[at]
+        }
+
+        private fun pill(name: String, about: String = name, icon: MosaicIcon? = null, run: () -> Unit): View = TextView(context).apply {
             text = name
+            contentDescription = about
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = 20
+            setCompoundDrawables(icon, null, null, null)
             style(30f, Color.WHITE, CLEAN)
             setPadding(36, 22, 36, 22)
             isFocusable = true
@@ -392,11 +565,13 @@ class CameraActivity : Activity() {
             fun paint(on: Boolean) {
                 background = GradientDrawable().apply { cornerRadius = 40f; setColor(if (on) Color.WHITE else 0x33FFFFFF) }
                 setTextColor(if (on) Color.BLACK else Color.WHITE)
+                icon?.color(if (on) Color.BLACK else Color.WHITE)
             }
             paint(false)
             setOnFocusChangeListener { _, on -> paint(on) }
             setOnClickListener { run() }
-        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = 10; rightMargin = 10 })
+            list.addView(this, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = 10; rightMargin = 10 })
+        }
 
         fun status(name: String, state: Int, seconds: Int? = null) {
             title.text = name
@@ -408,15 +583,15 @@ class CameraActivity : Activity() {
         }
 
         /** Every picture of a group has its own label, so this stays away until it is opened. */
-        fun group(name: String) {
-            title.text = name
-            note.text = ""
+        fun group() {
+            title.text = getString(R.string.several_cameras)
+            note.text = getString(R.string.multicam_how)
             close()
         }
 
         fun open() {
             visibility = View.VISIBLE
-            if (!isOpen) { pills.visibility = View.VISIBLE; list.getChildAt(at)?.requestFocus() }
+            if (!isOpen) { pills.visibility = View.VISIBLE; fill()?.requestFocus() }
             main.removeCallbacks(hide)
             main.postDelayed(hide, SHOW_MS)
         }
@@ -431,78 +606,155 @@ class CameraActivity : Activity() {
 
     // --- setup
 
-    private fun show(new: PanelView?) {
+    private fun show(new: SetupView?) {
+        panel?.closeKeyboard()
         panel?.let(root::removeView)
-        panel = new?.also { root.addView(it); it.focusFirst() }
+        panel = new?.also { root.addView(it); it.focusRow(0) }
         bar.close()
         if (new != null) { stop(); bar.visibility = View.INVISIBLE }
     }
 
-    private fun panel(title: Int, note: String, rows: List<Row>, back: () -> Unit) =
-        show(PanelView(this, ThemeSpec.PLAIN.colors, getString(title), rows, note, null, animate = false, dim = false, onClose = back))
+    private fun page(title: String, note: Int, rows: List<Row>, fields: List<Field> = emptyList(), problem: Int? = null, busy: Boolean = false, done: Int = 0, back: () -> Unit) =
+        page(title, getString(note), rows, fields, problem, busy, done, back)
 
-    /** Back from the first setup screen: to the cameras, or out when there are none yet. */
-    private fun leaveSetup() { nvr?.let { show(null); start() } ?: finish() }
+    private fun page(title: String, note: String, rows: List<Row>, fields: List<Field> = emptyList(), problem: Int? = null, busy: Boolean = false, done: Int = 0, back: () -> Unit) =
+        SetupView(this, title, note, problem?.let(::getString), busy, fields, rows, done, back).also(::show)
+
+    /** Back from the first setup screen: to the cameras, or out when there are none yet or Settings asked. */
+    private fun leaveSetup() {
+        if (settingUp || cameras.isEmpty()) return finish()
+        show(null)
+        // The one that was shown may have been removed.
+        if (tiles.all { it.nvr in nvrs }) start() else showWanted()
+    }
+
+    /** What the last search found, so that Back from the login does not search again. */
+    private var found = emptyList<Device>()
 
     private fun search() {
-        list(emptyList(), R.string.nvr_searching)
+        found = emptyList()
+        list(R.string.nvr_searching, busy = true)
         val mine = panel
         worker.execute {
-            val found = discover(this)
-            main.post { if (panel === mine && !isDestroyed) list(found, if (found.isEmpty()) R.string.nvr_none else R.string.nvr_choose) }
+            val new = discover(this)
+            main.post { if (panel === mine && !isDestroyed) { found = new; list() } }
         }
     }
 
-    private fun list(found: List<Device>, note: Int) = panel(R.string.cameras, getString(note), found.map { device ->
-        Row(device.name, device.host) { form(Form(device.host)) }
-    } + Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { form(Form(nvr?.host.orEmpty())) }, ::leaveSetup)
-
-    private class Form(var host: String, var port: String = "554", var count: String = "8", var user: String = "admin", var password: String = "")
-
-    private fun form(form: Form, note: String = getString(R.string.nvr_login_note), focus: Int = 0) {
-        val number = InputType.TYPE_CLASS_NUMBER
-        val plain = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        fun row(at: Int, name: Int, value: String, max: Int, type: Int, secret: Boolean = false, set: (String) -> Unit) =
-            Row(getString(name), if (secret) "•".repeat(value.length) else value) { askText(this, name, value, max, type) { set(it); form(form, note, at) } }
-        val port = form.port.toIntOrNull()?.takeIf { it in 1..65535 }
-        val count = form.count.toIntOrNull()?.takeIf { it in 1..64 }
-        val ready = isAddress(form.host) && port != null && count != null && form.user.isNotEmpty() && form.password.isNotEmpty()
-        panel(R.string.nvr_login, note, listOf(
-            row(0, R.string.nvr_password, form.password, 64, plain or InputType.TYPE_TEXT_VARIATION_PASSWORD, secret = true) { form.password = it },
-            row(1, R.string.nvr_user, form.user, 64, plain) { form.user = it.trim() },
-            row(2, R.string.nvr_address, form.host, 100, plain or InputType.TYPE_TEXT_VARIATION_URI) { form.host = it.trim() },
-            row(3, R.string.nvr_port, form.port, 5, number) { form.port = it },
-            row(4, R.string.nvr_count, form.count, 2, number) { form.count = it },
-            Row(getString(R.string.nvr_connect), if (ready) null else getString(R.string.nvr_fill_in), run = if (ready) ({ connect(form, port!!, count!!) }) else null),
-        ), ::search)
-        panel?.focusAt(focus)
+    private fun list(note: Int = if (found.isEmpty()) R.string.nvr_none else R.string.nvr_choose, busy: Boolean = false) {
+        val again = Row(getString(R.string.nvr_search_again)) { search() }
+        page(getString(R.string.nvr_find), note, nvrs.map { nvr ->
+            Row(nvr.name.ifEmpty { nvr.host }, getString(R.string.nvr_added, nvr.host, nvr.cameras.joinToString(", ", transform = ::name))) {
+                login(forms.getOrPut("${nvr.host}:${nvr.port}") { Form(nvr.host, nvr.name.ifEmpty { null }, "${nvr.port}", user = nvr.user) })
+            }
+        } + found.filter { device -> nvrs.none { it.host == device.host } }.map { device ->
+            Row(device.name, getString(if (device.isRecorder) R.string.nvr_is_recorder else R.string.nvr_is_camera, device.host)) { login(forms.getOrPut(device.host) { Form(device.host, device.name) }) }
+        } + listOfNotNull(
+            Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { forms.getOrPut("") { Form("") }.let { address(it, type = it.host.isEmpty(), back = ::list) } },
+            again.takeUnless { busy },
+        ), busy = busy, back = ::leaveSetup)
     }
 
-    private fun connect(form: Form, port: Int, count: Int) {
-        panel(R.string.nvr_login, getString(R.string.nvr_connecting), listOf(Row(getString(R.string.not_now)) { form(form) })) { form(form) }
+    /** What was typed so far. It lives only while this screen is open. */
+    private class Form(var host: String, var name: String? = null, var port: String = "554", var count: String = "8", var user: String = "admin", var password: String = "", var visible: Boolean = false)
+
+    /** By the address that was found, or "" for the one entered by hand. So going back and forth loses nothing. */
+    private val forms = mutableMapOf<String, Form>()
+
+    /** Where the recorder is. */
+    private fun address(form: Form, problem: Int? = null, at: Int = 0, type: Boolean = false, back: () -> Unit) {
+        val number = InputType.TYPE_CLASS_NUMBER
+        fun next() {
+            val wrong = when {
+                !isAddress(form.host) -> 0 to R.string.nvr_bad_address
+                form.port.toIntOrNull() !in 1..65535 -> 1 to R.string.nvr_bad_port
+                form.count.toIntOrNull() !in 1..64 -> 2 to R.string.nvr_bad_count
+                else -> return login(form)
+            }
+            address(form, wrong.second, wrong.first, back = back)
+        }
+        page(getString(R.string.nvr_where), R.string.nvr_where_note, listOf(Row(getString(R.string.nvr_next)) { next() }), listOf(
+            Field(getString(R.string.nvr_address), form.host, 100, PLAIN_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { form.host = it.trim(); form.name = null },
+            Field(getString(R.string.nvr_port), form.port, 5, number) { form.port = it },
+            Field(getString(R.string.nvr_count), form.count, 2, number) { form.count = it },
+        ), problem, back = back).focusField(at, type)
+    }
+
+    /** The saved one that this form is about. */
+    private fun saved(form: Form) = nvrs.find { it.host == form.host && "${it.port}" == form.port }
+
+    private fun remove(nvr: Nvr, back: () -> Unit) {
+        page(getString(R.string.nvr_remove_this, nvr.name.ifEmpty { nvr.host }), R.string.nvr_remove_note, listOf(
+            Row(getString(R.string.nvr_remove)) { keep(nvrs - nvr); forms.clear(); list() },
+            Row(getString(R.string.nvr_cancel)) { back() },
+        ), back = back)
+    }
+
+    private fun keep(all: List<Nvr>) {
+        try { store.save(all) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the cameras: ${e.javaClass.simpleName}") }
+        use(all)
+        keepNames(this, cameras.map { it.number }.toSet())
+    }
+
+    private fun login(form: Form, problem: Int? = null) {
+        val page = page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_login_note, listOfNotNull(
+            Row(getString(if (form.visible) R.string.nvr_hide_password else R.string.nvr_show_password)) { form.visible = !form.visible; login(form); panel?.focusRow(0) },
+            Row(getString(R.string.nvr_connect)) {
+                when {
+                    form.user.isEmpty() -> { login(form, R.string.nvr_no_user); panel?.focusField(0, type = false) }
+                    form.password.isEmpty() -> login(form, R.string.nvr_no_password)
+                    else -> connect(form)
+                }
+            },
+            Row(getString(R.string.nvr_more), getString(R.string.nvr_more_hint, form.host, form.port, form.count)) { address(form) { login(form) } },
+            saved(form)?.let { nvr -> Row(getString(R.string.nvr_remove), nvr.cameras.joinToString(", ", transform = ::name)) { remove(nvr) { login(form) } } },
+        ), listOf(
+            Field(getString(R.string.nvr_user), form.user, 64, PLAIN_TEXT) { form.user = it.trim() },
+            Field(getString(R.string.nvr_password), form.password, 64, PLAIN_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, hidden = !form.visible) { form.password = it },
+        ), problem, done = 1, back = ::list)
+        // A message must be readable first, so then the keyboard waits for OK.
+        page.focusField(1, type = form.password.isEmpty() && problem == null)
+    }
+
+    private fun connect(form: Form) {
+        val port = form.port.toInt()
+        page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_connecting, listOf(Row(getString(R.string.nvr_cancel)) { login(form) }), busy = true) { login(form) }
         val mine = panel
+        val device = found.find { it.host == form.host }
+        val service = device?.service
         worker.execute {
-            val login = Nvr(form.host, port, form.user, form.password, emptyList())
-            val (answer, cameras) = findCameras(count, login::ask)
-            val new = Nvr(form.host, port, form.user, form.password, cameras)
+            val (answer, new) = lookUp(Nvr(form.host, port, form.user, form.password, emptyList(), form.name.orEmpty()), form.count.toInt(), service?.let(::listOf) ?: usualServices(form.host))
             main.post {
                 if (panel !== mine || isDestroyed) return@post
-                if (answer != Answer.OK) return@post form(form, getString(if (answer == Answer.MISSING) R.string.nvr_empty else reason(answer)))
-                try { store.save(new) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the recorder: ${e.javaClass.simpleName}") }
-                watch(new)
+                if (answer != Answer.OK) return@post login(form, when (answer) { Answer.MISSING -> R.string.nvr_empty; Answer.DENIED -> R.string.nvr_denied_check; else -> reason(answer) })
+                val old = saved(form) ?: nvrs.find { it.host == new.host && it.port == new.port }
+                val others = nvrs - setOfNotNull(old)
+                val added = numbered(new.cameras, old?.cameras.orEmpty(), others.flatMap { it.cameras }.map { it.number }.toSet())
+                if (added.isEmpty()) return@post login(form, R.string.nvr_full)
+                keep(others + Nvr(new.host, new.port, new.user, new.password, added, new.name))
+                // "Tapo C200" says more than "Camera 7". A recorder's cameras have only their numbers.
+                if (device?.isRecorder == false) added.forEachIndexed { i, camera -> if (camera.number !in cameraNames(this)) nameCamera(this, camera.number, if (added.size == 1) device.name else "${device.name} ${i + 1}") }
+                settingUp = false
+                wanted = listOf(added[0].number)
+                watch(nvrs)
             }
         }
     }
 
     companion object {
         private const val STUCK_MS = 10_000L
+        /** The longest name of a camera. */
+        const val NAME = 24
         private const val SHOW_MS = 5_000L
         private val NEXT = Any()
+        private const val MOVING = 0xFFFFC107.toInt()
         private const val VIEW = "view"
         private const val BUTTONS = "buttons"
+        private const val SETUP = "setup"
+        private const val PLAIN_TEXT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 
-        /** Opens the cameras of [view], or the first one. This screen has its own process, so it gets the changed buttons along. */
-        fun intent(context: Context, view: Job.Cameras? = null) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text)
+        /** Opens the cameras of [view], or the default view. With [setup] it asks for the recorder first. This screen has its own process, so it gets the changed buttons along. */
+        fun intent(context: Context, view: Job.Cameras? = null, setup: Boolean = false) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text).putExtra(SETUP, setup)
             .putExtra(BUTTONS, context.getSharedPreferences("buttons", Context.MODE_PRIVATE).getString("buttons", ""))
     }
 }

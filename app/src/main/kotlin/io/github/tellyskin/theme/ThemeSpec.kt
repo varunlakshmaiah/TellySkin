@@ -37,6 +37,8 @@ sealed interface Layer {
         val tint: Tint? = null, val sweep: Boolean = false,
         /** How far it moves up or down, turns (in degrees, around [pivot]) and stretches with each app. */
         val depthY: Float = 0f, val spin: Float = 0f, val pivot: List<Float>? = null, val stretch: Float = 0f, val time: Int = 260,
+        /** Another wallpaper takes the place of this picture. Without any marked picture, it takes the place of all. */
+        val wallpaper: Boolean = false,
     ) : Layer
 
     /** A soft oval light in the selected app's colour. With [follow] it moves along with the selection. */
@@ -71,9 +73,12 @@ sealed interface Layer {
     ) : Layer
 }
 
+/** A picture that can be chosen instead of the theme's first one. */
+data class Wallpaper(val src: String, val name: String)
+
 class ThemeSpec internal constructor(
     val id: String, val name: String, val author: String, val version: Int,
-    val colors: Colors, val font: String, val layers: List<Layer>,
+    val colors: Colors, val font: String, val layers: List<Layer>, val wallpapers: List<Wallpaper> = emptyList(),
 ) {
     /** Every picture the theme draws, each listed once. */
     val pictures: Set<String>
@@ -85,6 +90,23 @@ class ThemeSpec internal constructor(
                 else -> emptyList()
             }
         }
+
+    /** The pictures that make room for another wallpaper. The first one is the theme's own. */
+    private val art get() = layers.filterIsInstance<Layer.Image>().let { all -> all.filter { it.wallpaper }.ifEmpty { all } }
+    val ownWallpaper get() = art.firstOrNull()?.src
+
+    /** A wall of lamps covers the whole screen. */
+    val takesWallpaper get() = layers.none { it is Layer.Apps && it.layout == "dots" }
+
+    /** The same theme with the wallpaper [src]. [darken] is for photos, which nobody made with clocks and names in mind. */
+    fun with(src: String, darken: Boolean = false): ThemeSpec {
+        if (src == ownWallpaper) return this
+        val art = art
+        val place = art.firstOrNull()?.takeIf { it.wallpaper }
+        val at = place?.let(layers::indexOf) ?: 0
+        val new = listOfNotNull(place?.copy(src = src) ?: Layer.Image(src), Layer.Shade(0x59000000, 0x8C000000.toInt()).takeIf { darken })
+        return ThemeSpec(id, name, author, version, colors, font, layers.take(at) + new + layers.drop(at).filter { it !in art }, wallpapers)
+    }
 
     companion object {
         private val ID = Regex("[a-z0-9]+(\\.[a-z0-9-]+)+")
@@ -127,9 +149,12 @@ class ThemeSpec internal constructor(
             if (apps != 1) throw ThemeError("A theme needs exactly one \"apps\" layer, this one has $apps")
             val particles = layers.sumOf { (it as? Layer.Particles)?.count ?: 0 }
             if (particles > MAX_PARTICLES) throw ThemeError("This theme has $particles particles, limit $MAX_PARTICLES")
+            if (o.has("wallpapers") && o.optJSONArray("wallpapers") == null) throw ThemeError("\"wallpapers\" must be a list")
+            val wallpapers = o.optJSONArray("wallpapers")?.objects().orEmpty()
+                .map { Wallpaper(it.picture("src") ?: missing("src"), it.text("name").take(40)) }.distinctBy { it.src }
             return ThemeSpec(
                 id, o.text("name").take(60), o.text("author").take(60), o.number("version", 1f, 1f..999999f).toInt(),
-                colors, o.choice("font", "clean", FONTS), layers,
+                colors, o.choice("font", "clean", FONTS), layers, wallpapers,
             )
         }
 
@@ -142,7 +167,7 @@ class ThemeSpec internal constructor(
                     else -> o.color("tint", colors)?.let(Tint::Fixed)
                 },
                 o.optBoolean("sweep"), o.number("depthY", 0f, -20f..20f), o.number("spin", 0f, -90f..90f), o.numbers("pivot", 2),
-                o.number("stretch", 0f, 0f..0.3f), o.time(),
+                o.number("stretch", 0f, 0f..0.3f), o.time(), o.optBoolean("wallpaper"),
             )
             "glow" -> Layer.Glow(o.box() ?: missing("box"), o.number("strength", .5f, 0f..1f), o.optBoolean("follow"), o.color("color", colors))
             "name" -> Layer.Name(o.box() ?: missing("box"), o.number("size", 64f, 16f..400f), o.align("left", "center", "right"), o.color("color", colors))

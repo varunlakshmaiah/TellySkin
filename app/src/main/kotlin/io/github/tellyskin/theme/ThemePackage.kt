@@ -87,7 +87,9 @@ object ThemePackage {
         if (json.length() > MAX_JSON) throw ThemeError("theme.json is damaged")
         val spec = ThemeSpec.parse(json.readText())
         size(folder, "preview.webp", imageSize)
-        val memory = spec.pictures.sumOf { size(folder, it, imageSize).run { 4L * w * h } }
+        val sizes = (spec.pictures + spec.wallpapers.map { it.src }).associateWith { size(folder, it, imageSize).run { 4L * w * h } }
+        // Only one wallpaper is loaded at a time.
+        val memory = (listOf(spec) + spec.wallpapers.map { spec.with(it.src) }).maxOf { look -> look.pictures.sumOf(sizes::getValue) }
         if (memory > MAX_PICTURE_MEMORY)
             throw ThemeError("The pictures need ${(memory + MB - 1) / MB} MB of memory, limit 24 MB")
         return spec

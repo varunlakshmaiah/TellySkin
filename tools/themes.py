@@ -68,6 +68,7 @@ def problems(folder):
         found.append("preview.webp must be a WebP picture of 960x540")
     layers = [x for x in theme.get("layers") or [] if isinstance(x, dict)]
     used = {str(x[k]) for x in layers for k in ("src", "plate") if k in x}
+    used |= {str(x["src"]) for x in theme.get("wallpapers") or [] if isinstance(x, dict) and "src" in x}
     files = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if not p.is_dir()}
     if any(p.is_symlink() for p in folder.rglob("*")):
         found.append("links to other files are not allowed")

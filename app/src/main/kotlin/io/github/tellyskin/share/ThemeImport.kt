@@ -18,7 +18,7 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.security.SecureRandom
 
-/** Settings > Theme > Add a theme: takes a file from a phone, shows it, and asks before adding it. */
+/** Takes a theme from a phone, shows it, and asks before adding it. Or a picture, for the wallpapers of one theme. */
 class ThemeImport(private val home: HomeActivity) {
     private var server: ImportServer? = null
     private var waiting: View? = null
@@ -27,12 +27,29 @@ class ThemeImport(private val home: HomeActivity) {
     /** Shows the question about the file that was just checked. */
     @Volatile private var question: () -> Unit = {}
 
-    fun open() {
+    fun open() = listen("theme", R.string.add_theme, R.string.add_theme_note, ::received)
+
+    /** Settings > Wallpaper > Add your own picture. The page makes the picture as large as the screen before it sends it. */
+    fun openForPicture(theme: String) = listen("picture", R.string.add_wallpaper, R.string.add_wallpaper_note) { file ->
+        try {
+            val key = home.themes.addWallpaper(theme, file)
+            question = { if (home.ready) { home.closeDownTo(null); home.chooseWallpaper(key) } }
+            null
+        } catch (e: ThemeError) {
+            e.message
+        } catch (e: IOException) {
+            Log.w(TAG, "Cannot save the picture", e)
+            home.getString(R.string.cannot_save_picture)
+        }
+    }
+
+    private fun listen(kind: String, title: Int, note: Int, onFile: (File) -> String?) {
         val address = localAddress() ?: return home.message(R.string.no_network)
         val code = "%06d".format(java.util.Locale.ROOT, SecureRandom().nextInt(1_000_000))
         val server = try {
-            ImportServer(address, code, home.assets.open("import.html").use { it.readBytes() }, home.cacheDir,
-                onFile = ::received, onDone = ::askNow, onLocked = { home.runOnUiThread { if (home.isOnTop(waiting)) home.pop(); home.message(R.string.too_many_codes) } })
+            val page = home.assets.open("import.html").use { it.readBytes() }.decodeToString().replace("data-kind=\"theme\"", "data-kind=\"$kind\"")
+            ImportServer(address, code, page.toByteArray(), home.cacheDir,
+                onFile = onFile, onDone = ::askNow, onLocked = { home.runOnUiThread { if (home.isOnTop(waiting)) home.pop(); home.message(R.string.too_many_codes) } })
         } catch (e: IOException) {
             Log.w(TAG, "Cannot start the import page", e)
             return home.message(R.string.no_network)
@@ -40,8 +57,8 @@ class ThemeImport(private val home: HomeActivity) {
         val url = "http://${address.hostAddress}:${server.port}/"
         this.server = server.apply { start() }
         waiting = home.panel(
-            home.getString(R.string.add_theme), listOf(Row(home.getString(R.string.stop)) { home.pop() }),
-            home.getString(R.string.add_theme_note, url.removeSuffix("/"), code.chunked(3).joinToString(" ")),
+            home.getString(title), listOf(Row(home.getString(R.string.stop)) { home.pop() }),
+            home.getString(note, url.removeSuffix("/"), code.chunked(3).joinToString(" ")),
             picture = qr("$url#$code"),
         ).apply { keepScreenOn = true }
     }

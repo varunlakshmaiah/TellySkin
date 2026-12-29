@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.HardwareRenderer
@@ -23,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -30,6 +32,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import io.github.tellyskin.R
+import io.github.tellyskin.camera.CameraActivity
+import io.github.tellyskin.camera.cameraName
+import io.github.tellyskin.camera.cameraNames
+import io.github.tellyskin.camera.cameraNumbers
+import io.github.tellyskin.camera.defaultView
+import io.github.tellyskin.camera.nameCamera
+import io.github.tellyskin.camera.saveDefaultView
+import io.github.tellyskin.camera.saveMultiCam
 import io.github.tellyskin.remote.ButtonRunner
 import io.github.tellyskin.remote.ButtonWizard
 import io.github.tellyskin.remote.Buttons
@@ -44,7 +54,9 @@ import io.github.tellyskin.shows.ShowsView
 import io.github.tellyskin.theme.Motion
 import io.github.tellyskin.theme.ThemeSpec
 import io.github.tellyskin.theme.ThemeStore
+import io.github.tellyskin.update.Updates
 import io.github.tellyskin.theme.ThemeView
+import io.github.tellyskin.theme.WallpaperChoice
 import io.github.tellyskin.tv.Kind
 import io.github.tellyskin.tv.TvScreens
 import java.io.File
@@ -90,6 +102,7 @@ class HomeActivity : Activity() {
     private lateinit var importer: ThemeImport
     private lateinit var setup: Setup
     private val shows by lazy { Shows(this, saved) }
+    private val updates by lazy { Updates(this, saved) { if ((overlays.lastOrNull()?.first as? ControlView)?.section == Part.UPDATES.ordinal) refreshSettings() } }
     /** Apps that share shows, for the switches in Settings. */
     private var showApps = emptySet<String>()
     /** A theme file opened from another app. */
@@ -130,6 +143,7 @@ class HomeActivity : Activity() {
             addDataScheme("package")
         })
         load()
+        lookForUpdate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -257,7 +271,7 @@ class HomeActivity : Activity() {
             var spec = ThemeSpec.PLAIN
             var images = emptyMap<String, Bitmap>()
             if (!safeStart.shouldUsePlain()) try {
-                themes.addBuiltIn(assets.list("themes")!!.map { { assets.open("themes/$it") } })
+                themes.addBuiltIn("${packageManager.getPackageInfo(packageName, 0).lastUpdateTime}", assets.list("themes")!!.map { { assets.open("themes/$it") } })
                 val chosen = themes.current()
                 images = ThemeView.loadPictures(chosen, themes.folder(chosen))
                 spec = chosen
@@ -308,13 +322,15 @@ class HomeActivity : Activity() {
             if (overlays.isEmpty()) it.focusSelected() else listOfNotNull(it, bar).forEach { v -> v.hideFromFocus() }
         }
         old?.let(root::removeView)
+        // The theme covers it from now on, and a slow TV would still paint it for every frame.
+        window.setBackgroundDrawable(null)
         refreshSettings()
     }
 
     // --- trying a theme
 
-    /** The folder of the theme that is drawn now without being chosen, and the panel it belongs to. */
-    private var tried: File? = null
+    /** The look that is drawn now without being chosen, and the panel it belongs to. */
+    private var tried: Pair<File, Set<String>>? = null
     private var trying: View? = null
     private var next: Runnable? = null
     /** The last [drawing] that belongs to a theme being tried. */
@@ -329,7 +345,8 @@ class HomeActivity : Activity() {
 
     private fun showTried(spec: ThemeSpec, folder: File) {
         if (trying == null) return
-        if (folder == (tried ?: themes.folder(theme))) {
+        val look = folder to spec.pictures
+        if (look == (tried ?: (themes.folder(theme) to theme.pictures))) {
             // Back on the theme that is drawn: one that is still being opened must not come after it.
             if (opening == drawing) drawing++
             return
@@ -343,7 +360,7 @@ class HomeActivity : Activity() {
                 if (images == null) return@post message(R.string.cannot_preview)
                 val before = pictures
                 pictures = images
-                tried = folder
+                tried = look
                 drawBar(spec)
                 draw(spec)
                 view?.rest(false)
@@ -379,6 +396,25 @@ class HomeActivity : Activity() {
             }
         }, getString(R.string.choose_theme_note), all.indexOfFirst { it.id == at.id }, ::back)
     }
+
+    /** Shows each wallpaper of the theme in use on the whole screen, starting with the one called [at]. */
+    fun chooseWallpaper(at: String?) {
+        val all = themes.wallpapers(theme.id)
+        val start = all.indexOfFirst { it.key == at }
+        val used = themes.wallpaper(theme.id)
+        fun back() { pop(); settings(Part.WALLPAPER, start) }
+        tryPanel(getString(R.string.choose_wallpaper), all.mapIndexed { i, choice ->
+            Row(wallpaperName(all, i), if (choice.key == used) getString(R.string.in_use) else null, on = choice.key == used, focus = { tryTheme(choice.look, themes.folder(theme)) }) {
+                if (choice.key == used) back() else {
+                    themes.chooseWallpaper(theme.id, choice.key)
+                    useTried(theme.id)
+                }
+            }
+        }, getString(R.string.choose_wallpaper_note), start, ::back)
+    }
+
+    private fun wallpaperName(all: List<WallpaperChoice>, i: Int) =
+        all[i].name ?: if (all[i].mine) getString(R.string.my_picture, all.take(i + 1).count { it.mine }) else getString(R.string.own_wallpaper)
 
     // --- screens on top of the home screen
 
@@ -490,7 +526,7 @@ class HomeActivity : Activity() {
     )
 
     /** The parts of Settings, in the order they are shown. */
-    enum class Part { HOME, THEMES, FONT, SHORTCUTS, SHOWS, SAVER, REMOTE, TV }
+    enum class Part { HOME, THEMES, WALLPAPER, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV, UPDATES }
 
     fun settings(part: Part = Part.HOME, row: Int = -1) {
         push(ControlView(this, theme.colors, Part.entries.map(::section), part.ordinal, row, motion() != Motion.STILL))
@@ -504,11 +540,13 @@ class HomeActivity : Activity() {
     private fun section(part: Part) = when (part) {
         Part.HOME -> Section(getString(R.string.home_screen), R.drawable.ic_home, ::homeNote, ::homeRows)
         Part.THEMES -> Section(getString(R.string.theme), R.drawable.ic_theme, { getString(R.string.themes_note) }, ::themeRows)
+        Part.WALLPAPER -> Section(getString(R.string.wallpaper), R.drawable.ic_wallpaper, { getString(R.string.wallpaper_note, theme.name) }, ::wallpaperRows)
         Part.FONT -> Section(getString(R.string.font), R.drawable.ic_font, { if (fonts.everywhere) getString(R.string.font_note_everywhere) else getString(R.string.font_note, theme.name) }, ::fontRows)
         Part.SHORTCUTS -> Section(getString(R.string.shortcuts), R.drawable.ic_apps, { getString(R.string.shortcuts_note) }) {
             shown.mapNotNull { id -> apps.find { it.id == id } }.map { item -> Row(item.label) { shortcutMenu(item) } }
         }
         Part.SHOWS -> Section(getString(R.string.shows), R.drawable.ic_shows, { getString(R.string.shows_note) }, ::showRows)
+        Part.CAMERAS -> Section(getString(R.string.cameras), R.drawable.ic_cameras, { getString(R.string.cameras_note) }, ::cameraRows)
         Part.SAVER -> Section(getString(R.string.saver), R.drawable.ic_saver, { getString(R.string.saver_note) }, ::saverRows)
         Part.REMOTE -> Section(getString(R.string.remote_buttons), R.drawable.ic_remote) {
             listOf(row(R.string.set_up_buttons, R.string.remote_buttons_hint) { wizard.open() }, wizard.permissionRow { pop() })
@@ -521,6 +559,63 @@ class HomeActivity : Activity() {
                 screen(Kind.ALL_SETTINGS, R.string.all_settings, R.string.all_settings_hint),
             )
         }
+        Part.UPDATES -> Section(getString(R.string.updates), R.drawable.ic_updates, ::updateNote, ::updateRows)
+    }
+
+    private fun updateNote() = listOfNotNull(
+        getString(R.string.update_installed, updates.installed),
+        updates.release?.let { getString(R.string.update_new, it.version) + "\n" + it.notes.lines().take(6).joinToString("\n") },
+        updates.state,
+    ).joinToString("\n\n")
+
+    private fun updateRows(): List<Row> {
+        val new = updates.release
+        return listOfNotNull(
+            // Android's installer would only say no. This says where to allow it.
+            when {
+                new == null -> null
+                packageManager.canRequestPackageInstalls() -> Row(getString(R.string.update_to, new.version), Formatter.formatShortFileSize(this, new.size), run = { updates.install(new) }.takeIf { !updates.busy })
+                else -> row(R.string.update_allow, R.string.update_allow_hint) { allowUpdates() }
+            },
+            row(R.string.update_check, enabled = !updates.busy) { updates.check() },
+            Row(getString(R.string.update_daily), getString(R.string.update_daily_hint), on = updates.daily) { updates.daily = !updates.daily; refreshSettings() },
+        )
+    }
+
+    private fun allowUpdates() {
+        val ours = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+        val all = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+        start(listOf(ours, all).find { it.resolveActivity(packageManager) != null } ?: Intent(Settings.ACTION_SETTINGS))
+    }
+
+    /** Not in a test build, which a release cannot replace anyway. */
+    private fun lookForUpdate() {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 && updates.due(System.currentTimeMillis())) updates.check { message(getString(R.string.update_found, it)) }
+    }
+
+    /** The recorder's login stays with the camera screen. Here are only the numbers of its cameras. */
+    private fun cameraRows(): List<Row> {
+        val setUp = { start(CameraActivity.intent(this, setup = true)) }
+        val all = cameraNumbers(this)
+        if (all.isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
+        val settings = overlays.lastOrNull()?.first
+        val icon = defaultView(this).filter { it in all }.ifEmpty { all.take(1) }
+        val default = Row(getString(R.string.default_view), getString(R.string.default_view_hint, cameraName(this, icon))) { chooseDefaultView(icon) }
+        return wizard.cameraRows { job ->
+            if (job.numbers.size > 1) { closeDownTo(settings); saveMultiCam(this, job.numbers); refreshSettings() }
+            start(CameraActivity.intent(this, job))
+        } + listOfNotNull(default.takeIf { all.size > 1 }) + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+    }
+
+    private fun chooseDefaultView(now: List<Int>) {
+        val settings = overlays.last().first
+        panel(getString(R.string.default_view), wizard.cameraRows(now) { saveDefaultView(this, it.numbers); closeDownTo(settings) }, getString(R.string.default_view_note))
+    }
+
+    private fun chooseCameraToName(at: Int = 0, animate: Boolean = true) {
+        panel(getString(R.string.name_cameras), cameraNumbers(this).mapIndexed { i, n ->
+            Row(cameraName(this, listOf(n))) { askText(this, R.string.camera_name, cameraNames(this)[n], CameraActivity.NAME) { nameCamera(this, n, it); pop(); chooseCameraToName(i, animate = false) } }
+        }, animate = animate, focusAt = at)
     }
 
     // --- shows from the user's apps
@@ -657,6 +752,8 @@ class HomeActivity : Activity() {
     private fun screen(kind: Kind, label: Int, hint: Int) = screens[kind]?.let { row(label, hint) { start(it) } }
 
     fun start(intent: Intent) = try {
+        // Fire TV shows its home screen for a moment before its settings.
+        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Settings.ACTION_SETTINGS) Buttons.visitSystemHome()
         startActivity(intent)
     } catch (e: Exception) { // Not there any more, or not allowed: both can differ between TVs.
         Log.w(TAG, "Cannot open $intent", e)
@@ -669,6 +766,29 @@ class HomeActivity : Activity() {
         val about = if (used) getString(R.string.in_use) else choice.author
         Row(choice.name, if (mine) getString(R.string.hold_to_remove, about) else about, hold = { removeTheme(choice) }.takeIf { mine }, on = used) { chooseTheme(choice) }
     } + row(R.string.add_theme, R.string.add_theme_hint) { importer.open() }
+
+    private fun wallpaperRows(): List<Row> {
+        val all = themes.wallpapers(theme.id)
+        if (all.isEmpty()) return listOf(row(R.string.no_wallpaper, R.string.no_wallpaper_hint, enabled = false) {})
+        val used = themes.wallpaper(theme.id)
+        return all.mapIndexed { i, choice ->
+            val about = if (choice.key == used) getString(R.string.in_use) else getString(if (choice.mine) R.string.from_you else R.string.from_theme)
+            Row(wallpaperName(all, i), if (choice.mine) getString(R.string.hold_to_remove, about) else about,
+                hold = { removeWallpaper(choice.key!!, wallpaperName(all, i)) }.takeIf { choice.mine }, on = choice.key == used) { chooseWallpaper(choice.key) }
+        } + row(R.string.add_wallpaper, R.string.add_wallpaper_hint) { importer.openForPicture(theme.id) }
+    }
+
+    private fun removeWallpaper(key: String, name: String) {
+        panel(getString(R.string.remove_theme, name), listOf(
+            row(R.string.keep_theme) { pop() },
+            row(R.string.yes_remove) {
+                val used = themes.wallpaper(theme.id) == key
+                themes.removeWallpaper(theme.id, key)
+                pop()
+                if (used) load()
+            },
+        ))
+    }
 
     private fun fontRows() = (listOf(null) + ThemeSpec.FONTS).map { font ->
         val (label, hint) = FONT_NAMES.getValue(font ?: theme.font)
