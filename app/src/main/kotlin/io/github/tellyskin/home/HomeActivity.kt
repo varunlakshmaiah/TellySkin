@@ -30,6 +30,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import io.github.tellyskin.R
+import io.github.tellyskin.camera.CameraActivity
+import io.github.tellyskin.camera.cameraNumbers
 import io.github.tellyskin.remote.ButtonRunner
 import io.github.tellyskin.remote.ButtonWizard
 import io.github.tellyskin.remote.Buttons
@@ -490,7 +492,7 @@ class HomeActivity : Activity() {
     )
 
     /** The parts of Settings, in the order they are shown. */
-    enum class Part { HOME, THEMES, FONT, SHORTCUTS, SHOWS, SAVER, REMOTE, TV }
+    enum class Part { HOME, THEMES, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV }
 
     fun settings(part: Part = Part.HOME, row: Int = -1) {
         push(ControlView(this, theme.colors, Part.entries.map(::section), part.ordinal, row, motion() != Motion.STILL))
@@ -509,6 +511,7 @@ class HomeActivity : Activity() {
             shown.mapNotNull { id -> apps.find { it.id == id } }.map { item -> Row(item.label) { shortcutMenu(item) } }
         }
         Part.SHOWS -> Section(getString(R.string.shows), R.drawable.ic_shows, { getString(R.string.shows_note) }, ::showRows)
+        Part.CAMERAS -> Section(getString(R.string.cameras), R.drawable.ic_cameras, { getString(R.string.cameras_note) }, ::cameraRows)
         Part.SAVER -> Section(getString(R.string.saver), R.drawable.ic_saver, { getString(R.string.saver_note) }, ::saverRows)
         Part.REMOTE -> Section(getString(R.string.remote_buttons), R.drawable.ic_remote) {
             listOf(row(R.string.set_up_buttons, R.string.remote_buttons_hint) { wizard.open() }, wizard.permissionRow { pop() })
@@ -521,6 +524,13 @@ class HomeActivity : Activity() {
                 screen(Kind.ALL_SETTINGS, R.string.all_settings, R.string.all_settings_hint),
             )
         }
+    }
+
+    /** The recorder's login stays with the camera screen. Here are only the numbers of its cameras. */
+    private fun cameraRows(): List<Row> {
+        val setUp = { start(CameraActivity.intent(this, setup = true)) }
+        if (cameraNumbers(this).isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
+        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
     }
 
     // --- shows from the user's apps

@@ -69,6 +69,8 @@ class CameraActivity : Activity() {
     /** Set once the recorder refuses the login. Nothing sends it again while this screen stays open. */
     @Volatile private var refused: Answer? = null
     private var visible = false
+    /** Settings asked for the setup, so Back returns there and not to the cameras. */
+    private var settingUp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,11 +85,13 @@ class CameraActivity : Activity() {
         }
         setContentView(root)
         read(intent)
-        store.load()?.let(::watch) ?: search()
+        store.load()?.let(::watch)
+        if (settingUp || nvr == null) search()
     }
 
     private fun read(intent: Intent) {
         wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers.orEmpty()
+        settingUp = intent.getBooleanExtra(SETUP, false)
         val saved = intent.getStringExtra(BUTTONS).orEmpty()
         buttons = ButtonMap({ saved }, {}, SystemClock::elapsedRealtime)
     }
@@ -96,6 +100,7 @@ class CameraActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         read(intent)
+        if (settingUp) return search()
         if (nvr == null) return
         show(null)
         showWanted()
@@ -442,7 +447,7 @@ class CameraActivity : Activity() {
         show(PanelView(this, ThemeSpec.PLAIN.colors, getString(title), rows, note, null, animate = false, dim = false, onClose = back))
 
     /** Back from the first setup screen: to the cameras, or out when there are none yet. */
-    private fun leaveSetup() { nvr?.let { show(null); start() } ?: finish() }
+    private fun leaveSetup() { nvr?.takeUnless { settingUp }?.let { show(null); start() } ?: finish() }
 
     private fun search() {
         list(emptyList(), R.string.nvr_searching)
@@ -489,6 +494,7 @@ class CameraActivity : Activity() {
                 if (panel !== mine || isDestroyed) return@post
                 if (answer != Answer.OK) return@post form(form, getString(if (answer == Answer.MISSING) R.string.nvr_empty else reason(answer)))
                 try { store.save(new) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the recorder: ${e.javaClass.simpleName}") }
+                settingUp = false
                 watch(new)
             }
         }
@@ -500,9 +506,10 @@ class CameraActivity : Activity() {
         private val NEXT = Any()
         private const val VIEW = "view"
         private const val BUTTONS = "buttons"
+        private const val SETUP = "setup"
 
-        /** Opens the cameras of [view], or the first one. This screen has its own process, so it gets the changed buttons along. */
-        fun intent(context: Context, view: Job.Cameras? = null) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text)
+        /** Opens the cameras of [view], or the first one. With [setup] it asks for the recorder first. This screen has its own process, so it gets the changed buttons along. */
+        fun intent(context: Context, view: Job.Cameras? = null, setup: Boolean = false) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text).putExtra(SETUP, setup)
             .putExtra(BUTTONS, context.getSharedPreferences("buttons", Context.MODE_PRIVATE).getString("buttons", ""))
     }
 }

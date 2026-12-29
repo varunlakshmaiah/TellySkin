@@ -44,7 +44,7 @@ class ControlView(context: Context, private val colors: Colors, private val sect
         if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = context.getString(R.string.settings)
         val left = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         left.addView(TextView(context).apply { setText(R.string.settings); style(56f, colors.text, font); setPadding(30, 0, 0, 44) })
-        tabs = sections.mapIndexed { i, s -> tab(i, s).also { left.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 92).apply { bottomMargin = 8 }) } }
+        tabs = sections.mapIndexed { i, s -> tab(i, s).also { left.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 86).apply { bottomMargin = 6 }) } }
         stage.addView(left, params(Box(96f, 76f, 500f, 950f)))
         stage.addView(View(context).apply { setBackgroundColor(colors.text and 0x00FFFFFF or 0x24000000) }, params(Box(648f, 76f, 2f, 928f)))
         stage.addView(LinearLayout(context).apply {

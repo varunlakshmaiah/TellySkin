@@ -105,6 +105,15 @@ class CameraViewsTest {
         wait("no full stream after it") { asked.any { it.first == "live/1/1/avm" } }
     }
 
+    @Test fun `setup from Settings asks for the recorder again, and Back leaves without starting a camera`() {
+        val screen = Robolectric.buildActivity(CameraActivity::class.java, CameraActivity.intent(app, setup = true)).setup().get()
+        assertTrue(screen.says("Enter the address"))
+        @Suppress("DEPRECATION") screen.onBackPressed()
+        assertTrue(screen.isFinishing)
+        Thread.sleep(300)
+        assertTrue("$asked", asked.isEmpty())
+    }
+
     @Test fun `cameras that are gone are left out`() {
         assertEquals(2, open(1, 5, 9).get().pictures())
         assertTrue(open(9).get().says("All cameras"))
