@@ -292,4 +292,25 @@
     <string name="shows_watching">Continue watching</string>
     <string name="shows_none">Your apps have not shared any shows yet. Open them once and try again.</string>
     <string name="shows_refused">Without this permission TellySkin cannot see the shows of your apps. You can allow it in the TV\u2019s settings, under Apps.</string>
+    <string name="updates">Updates</string>
+    <string name="update_installed">TellySkin %1$s is installed.</string>
+    <string name="update_new">Version %1$s is ready:</string>
+    <string name="update_found">TellySkin %1$s is ready. Open Settings > Updates.</string>
+    <string name="update_to">Update to %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_daily">Look once a day</string>
+    <string name="update_daily_hint">Asks GitHub for the newest version, nothing else</string>
+    <string name="update_allow">Allow updates</string>
+    <string name="update_allow_hint">Android asks once. Turn on TellySkin, then press Back</string>
+    <string name="update_checking">Looking for a newer version\u2026</string>
+    <string name="update_none">You have the newest version.</string>
+    <string name="update_offline">Cannot reach GitHub. Check the TV\u2019s internet and try again.</string>
+    <string name="update_downloading">Downloading\u2026</string>
+    <string name="update_percent">Downloading\u2026 %1$d%%</string>
+    <string name="update_confirm">Android now asks whether to update. Your settings, themes and cameras stay.</string>
+    <string name="update_wrong">The download is not complete or not the right file. Nothing was installed.</string>
+    <string name="update_failed">The update did not work. Your version stays as it is.</string>
+    <string name="update_stopped">You stopped the update. Your version stays as it is.</string>
+    <string name="update_other_key">This copy of TellySkin did not come from GitHub, so a release cannot replace it. Your version stays as it is.</string>
+    <string name="update_full">The TV has too little free space for the update.</string>
 </resources>

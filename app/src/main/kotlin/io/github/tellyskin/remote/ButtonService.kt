@@ -7,6 +7,8 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import io.github.tellyskin.home.HomeActivity
 import io.github.tellyskin.home.HomeScreens
+import io.github.tellyskin.home.saved
+import io.github.tellyskin.update.Updates
 
 /** Lets changed buttons work in every app. It only compares each press with the user's short list, and on Fire TV it brings TellySkin back for Home. */
 class ButtonService : AccessibilityService() {
@@ -30,11 +32,17 @@ class ButtonService : AccessibilityService() {
 
     /** Fire TV's home screen opens before this service when the TV starts, and pressing Home there opens nothing new. */
     internal fun afterStart() {
-        if (fireTvHome != null && SystemClock.elapsedRealtime() < 3 * 60_000) comeForward()
+        // Android closes an app that it updates. The user was looking at TellySkin, so open it again.
+        if (Updates.justInstalled(saved(), System.currentTimeMillis())) open()
+        else if (fireTvHome != null && SystemClock.elapsedRealtime() < 3 * 60_000) comeForward()
     }
 
     private fun comeForward() {
         if (Buttons.map(this).find(Buttons.HOME)?.press != Job.GoHome) return
+        open()
+    }
+
+    private fun open() {
         startActivity(Intent(this, HomeActivity::class.java).putExtra(HomeActivity.JOB, Job.GoHome.text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 

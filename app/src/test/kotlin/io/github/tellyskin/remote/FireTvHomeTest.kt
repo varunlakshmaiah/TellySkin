@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import io.github.tellyskin.home.HomeActivity
+import io.github.tellyskin.home.saved
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,6 +62,16 @@ class FireTvHomeTest {
         val started = opened(home)
         assertEquals(HomeActivity::class.java.name, started?.component?.className)
         assertEquals(Job.GoHome.text, started?.getStringExtra(HomeActivity.JOB))
+    }
+
+    @Test fun `TellySkin opens again once after its own update`() {
+        ShadowSystemClock.advanceBy(Duration.ofHours(1)) // Long after the TV started.
+        app.saved().edit().putLong("updateStarted", System.currentTimeMillis() - 30_000).commit()
+        val service = Robolectric.buildService(ButtonService::class.java).create().get()
+        service.afterStart()
+        assertEquals(HomeActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
+        service.afterStart()
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     /** Fire TV's home screen is there before the service, so nothing tells that it opened. */

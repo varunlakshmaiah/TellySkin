@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.HardwareRenderer
@@ -23,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -52,6 +54,7 @@ import io.github.tellyskin.shows.ShowsView
 import io.github.tellyskin.theme.Motion
 import io.github.tellyskin.theme.ThemeSpec
 import io.github.tellyskin.theme.ThemeStore
+import io.github.tellyskin.update.Updates
 import io.github.tellyskin.theme.ThemeView
 import io.github.tellyskin.theme.WallpaperChoice
 import io.github.tellyskin.tv.Kind
@@ -99,6 +102,7 @@ class HomeActivity : Activity() {
     private lateinit var importer: ThemeImport
     private lateinit var setup: Setup
     private val shows by lazy { Shows(this, saved) }
+    private val updates by lazy { Updates(this, saved) { if ((overlays.lastOrNull()?.first as? ControlView)?.section == Part.UPDATES.ordinal) refreshSettings() } }
     /** Apps that share shows, for the switches in Settings. */
     private var showApps = emptySet<String>()
     /** A theme file opened from another app. */
@@ -139,6 +143,7 @@ class HomeActivity : Activity() {
             addDataScheme("package")
         })
         load()
+        lookForUpdate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -521,7 +526,7 @@ class HomeActivity : Activity() {
     )
 
     /** The parts of Settings, in the order they are shown. */
-    enum class Part { HOME, THEMES, WALLPAPER, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV }
+    enum class Part { HOME, THEMES, WALLPAPER, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV, UPDATES }
 
     fun settings(part: Part = Part.HOME, row: Int = -1) {
         push(ControlView(this, theme.colors, Part.entries.map(::section), part.ordinal, row, motion() != Motion.STILL))
@@ -554,6 +559,38 @@ class HomeActivity : Activity() {
                 screen(Kind.ALL_SETTINGS, R.string.all_settings, R.string.all_settings_hint),
             )
         }
+        Part.UPDATES -> Section(getString(R.string.updates), R.drawable.ic_updates, ::updateNote, ::updateRows)
+    }
+
+    private fun updateNote() = listOfNotNull(
+        getString(R.string.update_installed, updates.installed),
+        updates.release?.let { getString(R.string.update_new, it.version) + "\n" + it.notes.lines().take(6).joinToString("\n") },
+        updates.state,
+    ).joinToString("\n\n")
+
+    private fun updateRows(): List<Row> {
+        val new = updates.release
+        return listOfNotNull(
+            // Android's installer would only say no. This says where to allow it.
+            when {
+                new == null -> null
+                packageManager.canRequestPackageInstalls() -> Row(getString(R.string.update_to, new.version), Formatter.formatShortFileSize(this, new.size), run = { updates.install(new) }.takeIf { !updates.busy })
+                else -> row(R.string.update_allow, R.string.update_allow_hint) { allowUpdates() }
+            },
+            row(R.string.update_check, enabled = !updates.busy) { updates.check() },
+            Row(getString(R.string.update_daily), getString(R.string.update_daily_hint), on = updates.daily) { updates.daily = !updates.daily; refreshSettings() },
+        )
+    }
+
+    private fun allowUpdates() {
+        val ours = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+        val all = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+        start(listOf(ours, all).find { it.resolveActivity(packageManager) != null } ?: Intent(Settings.ACTION_SETTINGS))
+    }
+
+    /** Not in a test build, which a release cannot replace anyway. */
+    private fun lookForUpdate() {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 && updates.due(System.currentTimeMillis())) updates.check { message(getString(R.string.update_found, it)) }
     }
 
     /** The recorder's login stays with the camera screen. Here are only the numbers of its cameras. */

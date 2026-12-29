@@ -13,6 +13,12 @@
     <!-- For the screensaver switch in Settings. Android gives it only from a computer, and nothing else uses it. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
+    <!-- For Settings > Updates. Android asks the user before anything is installed. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only TellySkin itself holds this. It keeps other apps from pretending to be Android's answer to an update. -->
+    <permission android:name="io.github.tellyskin.UPDATE" android:protectionLevel="signature" />
+    <uses-permission android:name="io.github.tellyskin.UPDATE" />
+
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -37,6 +43,9 @@
             <action android:name="android.settings.HOME_SETTINGS" />
         </intent>
         <!-- The TV's own screens. -->
+        <intent>
+            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+        </intent>
         <intent>
             <action android:name="com.android.tv.action.VIEW_INPUTS" />
         </intent>
