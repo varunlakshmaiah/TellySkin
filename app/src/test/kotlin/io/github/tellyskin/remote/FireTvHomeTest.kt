@@ -63,6 +63,26 @@ class FireTvHomeTest {
         assertEquals(Job.GoHome.text, started?.getStringExtra(HomeActivity.JOB))
     }
 
+    /** Fire TV's home screen is there before the service, so nothing tells that it opened. */
+    @Test fun `TellySkin comes forward when the TV has just started`() {
+        val service = Robolectric.buildService(ButtonService::class.java).create().get()
+        service.afterStart()
+        assertEquals(HomeActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(10)) // The service can also start again while someone watches a film.
+        service.afterStart()
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun `after a start nothing opens on other TVs, or when Home was not changed`() {
+        val service = { Robolectric.buildService(ButtonService::class.java).create().get().afterStart() }
+        Buttons.catchHome(app, false)
+        service()
+        Buttons.catchHome(app, true)
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", false)
+        service()
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
     @Test fun `the TV's settings and app store stay open`() = assertNull(opened("$launcher.ui.SettingsActivity"))
 
     @Test fun `nothing happens unless TellySkin was chosen for Home`() {

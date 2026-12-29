@@ -35,6 +35,8 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
 
 - Newer sticks with Vega OS cannot run Android apps, so TellySkin does not work on them.
 - Fire OS opens Amazon's home screen before any app sees the Home button. The button service notices that and brings TellySkin forward, about 0.1 to 0.4 seconds later.
+- After a restart Amazon's home screen opens before the button service is ready. TellySkin is meant to come forward once the service starts; this has not been tried on a stick yet.
+- Pressing Home while Amazon's home screen is already open stays there. Open any app and press Home, or open TellySkin from the list of apps.
 - Fire OS has no screen to turn the button service on. Use a computer. This replaces any other accessibility service that is on:
   `adb shell settings put secure enabled_accessibility_services io.github.tellyskin/io.github.tellyskin.remote.ButtonService`
   `adb shell settings put secure accessibility_enabled 1`
