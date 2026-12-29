@@ -11,6 +11,9 @@ import android.net.Uri
 import android.os.Build
 import java.io.FileNotFoundException
 
+/** Anything that is different on Fire TV asks this, so Android TV stays as it is. */
+val Context.isFireTv get() = packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+
 /** Opens the TV's own screens, using [TvAdapter] to find them. */
 class TvScreens(private val context: Context) {
     private val adapter = TvAdapter { brand ->
@@ -26,19 +29,20 @@ class TvScreens(private val context: Context) {
     fun appButtons() = adapter.appButtons(Build.MANUFACTURER)
 
     fun actions(): Map<Kind, Intent> = adapter.actions(Build.MANUFACTURER) { canOpen(intent(it)) }.mapValues { intent(it.value) }
+        .filterKeys { it != Kind.LIVE_TV || hasLiveTv(context.isFireTv, inputs().map { input -> input.type to input.id }) }
 
     /** The name and screen of each HDMI socket. */
     fun hdmi(): List<Pair<String, Intent>> {
-        val tv = context.getSystemService(TvInputManager::class.java) ?: return emptyList()
-        return tv.tvInputList
+        return inputs()
             .filter { it.type == TvInputInfo.TYPE_HDMI && it.isPassthroughInput && it.parentId == null }
             .map { (it.loadCustomLabel(context) ?: it.loadLabel(context) ?: it.id).toString() to channel(TvContract.buildChannelUriForPassthroughInput(it.id), TvContract.Channels.CONTENT_ITEM_TYPE) }
             .filter { canOpen(it.second) }
             .sortedBy { it.first }
     }
 
-    private fun tuner() = context.getSystemService(TvInputManager::class.java)?.tvInputList
-        ?.filter { it.type == TvInputInfo.TYPE_TUNER }?.let { inputs -> builtInTuner(inputs.map { it.id }) }
+    private fun inputs(): List<TvInputInfo> = context.getSystemService(TvInputManager::class.java)?.tvInputList.orEmpty()
+
+    private fun tuner() = builtInTuner(inputs().filter { it.type == TvInputInfo.TYPE_TUNER }.map { it.id })
 
     private fun intent(target: Target) = when {
         target.component != null -> Intent(Intent.ACTION_MAIN).setComponent(ComponentName.unflattenFromString(target.component))

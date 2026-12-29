@@ -123,6 +123,7 @@ Tested on a Fire TV Stick 4K (2nd generation) with Fire OS 8.1. Other sticks, cu
 | Home button | Works. Amazon's home screen shows for a moment first, because Fire OS opens it before any app sees the button |
 | After a restart | TellySkin opens by itself about 2 seconds after Amazon's home screen |
 | Home while Amazon's home screen is open | Stays there. Open TellySkin from your apps |
+| Inputs button | Not shown on a stick, which has no inputs. A Fire TV television with HDMI sockets or an antenna keeps it |
 | Other remapped buttons, cameras | Not tried yet |
 
 More details are in [compatibility](docs/compatibility.md#notes-for-fire-tv).

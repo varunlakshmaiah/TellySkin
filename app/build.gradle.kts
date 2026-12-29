@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // The only place with the version. A release tag has to match it. Android compares the code: 1.2.3 is 10203.
-        versionName = "0.1.0"
+        versionName = "0.1.1"
         versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
     }
     // Only the release workflow has the key. Without it, a release build is not signed.

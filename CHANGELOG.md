@@ -4,6 +4,11 @@ What is new in each version, for people who use TellySkin. The newest is on top.
 
 Versions are `major.minor.patch`: patch for fixes, minor for new features, major when something you rely on works differently.
 
+## 0.1.1
+
+- Fire TV Stick: the Inputs button is gone, because it only led to an empty Amazon page
+- Nothing changes on Android TV and Google TV
+
 ## 0.1.0
 
 - The first public version, for Android TV, Google TV and Fire TV
