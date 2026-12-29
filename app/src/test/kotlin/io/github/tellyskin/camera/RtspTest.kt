@@ -97,6 +97,18 @@ class RtspTest {
         assertEquals("/live/0/1/avm", Camera(0, "/live/0/1/avm").small) // The view of all cameras has only one.
     }
 
+    @Test fun `new cameras get free numbers, and known ones keep theirs`() {
+        fun numbers(new: List<Camera>, old: List<Camera> = emptyList(), used: Set<Int> = emptySet()) = numbered(new, old, used).map { it.number }
+        val lenses = listOf(Camera(1, "/a"), Camera(2, "/b"))
+        assertEquals(listOf(1, 2), numbers(lenses))
+        assertEquals(listOf(2, 5), numbers(lenses, used = setOf(1, 3, 4)))
+        assertEquals(listOf(9, 1), numbers(lenses, old = listOf(Camera(9, "/a")), used = setOf(2)))
+        assertEquals("a second view of all cameras", listOf(3), numbers(listOf(Camera(0, "/live/0/1/avm")), used = setOf(0, 1, 2)))
+        assertEquals("no number is left", emptyList<Int>(), numbers(lenses, used = (0..64).toSet()))
+    }
+
+    @Test fun `a second view of all cameras has no lighter stream either`() = assertEquals("/live/0/1/avm", Camera(7, "/live/0/1/avm").small)
+
     @Test fun `goes round from the last camera to the first`() {
         assertEquals(0, turn(8, 1, 9)); assertEquals(8, turn(0, -1, 9)); assertEquals(3, turn(2, 1, 9)); assertEquals(0, turn(0, 1, 1))
     }

@@ -40,7 +40,7 @@ What we hold on to:
 | **Any app works** | Apps without TV artwork get a tile in their own colour. Nothing to configure |
 | **Send a theme from your phone** | Scan a QR code on the TV. It works on your own Wi-Fi, with no cloud |
 | **Remap the remote** | Press a button and choose what it does: open an app, inputs, all apps, or a camera |
-| **Security cameras** | Live RTSP pictures from a TP-Link VIGI recorder, up to four at once. Set them up in Settings, open them there or with one button |
+| **Security cameras** | Live pictures from TP-Link VIGI and Tapo, and from other brands that speak ONVIF. Add several recorders and cameras, give each camera a name, and see up to four at once. Cameras that work only through their maker's cloud cannot be added |
 | **Fourteen fonts** | Any font with any theme |
 | **Screensaver** | Your theme, dark and calm, with a clock that moves to protect the screen |
 | **Shows from your apps** | Optional rows of films and shows, chosen by your own apps |

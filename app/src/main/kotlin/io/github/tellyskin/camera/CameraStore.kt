@@ -16,30 +16,36 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Keeps the recorder and its login, encrypted with a key that never leaves the TV's own key store. */
+/** Keeps the recorders and cameras with their logins, encrypted with a key that never leaves the TV's own key store. */
 class CameraStore(context: Context) {
     private val saved = context.getSharedPreferences("cameras", Context.MODE_PRIVATE)
 
-    fun save(nvr: Nvr) {
-        val cameras = JSONArray(nvr.cameras.map { JSONObject().put("number", it.number).put("path", it.path) })
-        val text = JSONObject().put("host", nvr.host).put("port", nvr.port).put("user", nvr.user).put("password", nvr.password).put("cameras", cameras)
+    fun save(all: List<Nvr>) {
+        val text = JSONObject().put("devices", JSONArray(all.map { nvr ->
+            val cameras = JSONArray(nvr.cameras.map { JSONObject().put("number", it.number).put("path", it.path).putOpt("light", it.light) })
+            JSONObject().put("host", nvr.host).put("port", nvr.port).put("user", nvr.user).put("password", nvr.password).put("name", nvr.name).put("cameras", cameras)
+        }))
         val cipher = Cipher.getInstance(AES).apply { init(Cipher.ENCRYPT_MODE, key()) }
         saved.edit().putString("nvr", encode(cipher.iv) + ":" + encode(cipher.doFinal(text.toString().toByteArray()))).apply()
     }
 
-    /** Null when nothing is saved, or when the TV has lost the key. Then the user sets it up again. */
-    fun load(): Nvr? = try {
+    /** Empty when nothing is saved, or when the TV has lost the key. Then the user sets it up again. */
+    fun load(): List<Nvr> = try {
         saved.getString("nvr", null)?.split(":")?.map { Base64.decode(it, Base64.NO_WRAP) }?.let { (iv, data) ->
             val cipher = Cipher.getInstance(AES).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
-            JSONObject(String(cipher.doFinal(data))).run {
-                val cameras = getJSONArray("cameras").let { list -> List(list.length()) { i -> list.getJSONObject(i).run { Camera(getInt("number"), getString("path")) } } }
-                Nvr(getString("host"), getInt("port"), getString("user"), getString("password"), cameras).takeIf { cameras.isNotEmpty() }
-            }
-        }
+            val saved = JSONObject(String(cipher.doFinal(data)))
+            // Before there could be several, the recorder itself was saved.
+            (saved.optJSONArray("devices") ?: JSONArray(listOf(saved))).objects().map {
+                val cameras = it.getJSONArray("cameras").objects().map { c -> Camera(c.getInt("number"), c.getString("path"), c.optString("light").ifEmpty { null }) }
+                Nvr(it.getString("host"), it.getInt("port"), it.getString("user"), it.getString("password"), cameras, it.optString("name"))
+            }.filter { it.cameras.isNotEmpty() }
+        }.orEmpty()
     } catch (e: Exception) { // Key stores fail in many ways, and none of them may stop the screen from opening.
         Log.w("TellySkin", "Cannot read the saved recorder: ${e.javaClass.simpleName}")
-        null
+        emptyList()
     }
+
+    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
     private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
@@ -72,8 +78,33 @@ fun saveCameraNumbers(context: Context, cameras: List<Camera>) = try {
 
 private fun numbersFile(context: Context) = File(context.filesDir, "cameras.txt")
 
-fun cameraName(context: Context, numbers: List<Int>) = when {
-    numbers == listOf(0) -> context.getString(R.string.all_cameras)
-    numbers.size == 1 -> context.getString(R.string.camera, numbers[0])
-    else -> context.getString(R.string.camera_group, numbers.joinToString(", "))
+/** The names the user gave, by number. Both processes use this file, so it is read each time. */
+fun cameraNames(context: Context): Map<Int, String> = try {
+    JSONObject(namesFile(context).readText()).run { keys().asSequence().associate { it.toInt() to getString(it) } }
+} catch (e: IOException) { // No names yet.
+    emptyMap()
+} catch (e: Exception) {
+    Log.w("TellySkin", "Cannot read the names of the cameras", e)
+    emptyMap()
 }
+
+/** An empty name brings back "Camera 1". */
+fun nameCamera(context: Context, number: Int, name: String) = saveNames(context, cameraNames(context) - number + listOf(number to name.trim()).filter { it.second.isNotEmpty() })
+
+/** Forgets the names of cameras that are gone, or a new one would get them. */
+fun keepNames(context: Context, numbers: Set<Int>) = saveNames(context, cameraNames(context).filterKeys { it in numbers })
+
+private fun saveNames(context: Context, names: Map<Int, String>) = try {
+    namesFile(context).writeText(JSONObject(names.mapKeys { it.key.toString() }).toString())
+} catch (e: IOException) {
+    Log.w("TellySkin", "Cannot save the names of the cameras", e)
+    Unit
+}
+
+private fun namesFile(context: Context) = File(context.filesDir, "camera-names.json")
+
+fun cameraName(context: Context, numbers: List<Int>): String = cameraNames(context).let { names -> when {
+    numbers.size == 1 -> names[numbers[0]] ?: if (numbers[0] == 0) context.getString(R.string.all_cameras) else context.getString(R.string.camera, numbers[0])
+    numbers.any { it in names } -> numbers.joinToString(", ") { names[it] ?: context.getString(R.string.camera, it) }
+    else -> context.getString(R.string.camera_group, numbers.joinToString(", "))
+} }

@@ -65,12 +65,14 @@
         </intent>
     </queries>
 
+    <!-- Cleartext: cameras on the home network answer ONVIF only without encryption. Passwords are sent as a digest. -->
     <application
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/icon"
         android:label="@string/app_name"
-        android:theme="@style/Home">
+        android:theme="@style/Home"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".home.HomeActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|orientation|uiMode"

@@ -7,18 +7,19 @@ import java.net.Socket
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.UUID
 
-/** One camera of the recorder. Number 0 is the view of all cameras. */
-data class Camera(val number: Int, val path: String) {
-    /** TP-Link's lighter stream of the same camera, for small pictures. The view of all cameras has none. */
-    val small get() = if (number == 0) path else path.replace("/1/avm", "/2/avm").replace("/stream1", "/stream2")
+/** One camera. No two on this TV have the same [number]. 0 is a recorder's view of all cameras. [light] is its smaller stream, when it told us. */
+data class Camera(val number: Int, val path: String, val light: String? = null) {
+    /** The lighter stream of the same camera, for small pictures. TP-Link's is known, but its view of all cameras has none. */
+    val small get() = light ?: if (path.startsWith("/live/0/")) path else path.replace("/1/avm", "/2/avm").replace("/stream1", "/stream2")
 }
 
 /** What the recorder said about one stream. */
 enum class Answer { OK, MISSING, DENIED, LOGIN_TYPE, UNREACHABLE }
 
-/** A network video recorder and its login. Not a data class, so the password cannot end up in a log. */
-class Nvr(val host: String, val port: Int, val user: String, val password: String, val cameras: List<Camera>) {
+/** A recorder, or a camera of its own, and the login. [name] is what it calls itself. Not a data class, so the password cannot end up in a log. */
+class Nvr(val host: String, val port: Int, val user: String, val password: String, val cameras: List<Camera>, val name: String = "") {
     fun url(path: String) = "rtsp://${encode(user)}:${encode(password)}@$host:$port$path"
 
     private fun encode(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
@@ -84,8 +85,14 @@ fun login(questions: List<String>, user: String, password: String, method: Strin
         if (!(value("algorithm") ?: "MD5").equals("MD5", ignoreCase = true)) continue
         val realm = value("realm") ?: continue
         val nonce = value("nonce") ?: continue
-        val response = md5(md5("$user:$realm:$password") + ":$nonce:" + md5("$method:$address"))
-        return """Digest username="$user", realm="$realm", nonce="$nonce", uri="$address", response="$response""""
+        val (who, what) = md5("$user:$realm:$password") to md5("$method:$address")
+        val start = """Digest username="$user", realm="$realm", nonce="$nonce", uri="$address", """
+        // The newer form, which web servers want. Each question is answered once, so the count stays 1.
+        if (value("qop")?.trim() == "auth") {
+            val mine = md5(UUID.randomUUID().toString())
+            return start + """response="${md5("$who:$nonce:00000001:$mine:auth:$what")}", qop=auth, nc=00000001, cnonce="$mine"""" + value("opaque")?.let { """, opaque="$it"""" }.orEmpty()
+        }
+        return start + """response="${md5("$who:$nonce:$what")}""""
     }
     return if (questions.any { it.startsWith("Basic", ignoreCase = true) }) "Basic " + Base64.getEncoder().encodeToString("$user:$password".toByteArray()) else null
 }
@@ -104,6 +111,17 @@ fun findCameras(count: Int, ask: (String) -> Answer): Pair<Answer, List<Camera>>
     }
     if (found.isEmpty()) Camera(1, "/stream1").let { if (ask(it.path) == Answer.OK) found += it }
     return (if (found.isEmpty()) Answer.MISSING else Answer.OK) to found
+}
+
+/** Gives [new] cameras their numbers. Known ones keep theirs from [old], because names and buttons refer to them. The others get their own number if it is free. */
+fun numbered(new: List<Camera>, old: List<Camera>, used: Set<Int>): List<Camera> {
+    val known = old.associate { it.path to it.number }
+    val taken = (used + new.mapNotNull { known[it.path] }).toMutableSet()
+    return new.mapNotNull { camera ->
+        val number = known[camera.path] ?: camera.number.takeIf { it !in taken } ?: (1..64).firstOrNull { it !in taken } ?: return@mapNotNull null
+        taken += number
+        camera.copy(number = number)
+    }
 }
 
 /** The place [by] steps further, going round at both ends. */

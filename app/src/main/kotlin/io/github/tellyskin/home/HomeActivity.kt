@@ -31,7 +31,10 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import io.github.tellyskin.R
 import io.github.tellyskin.camera.CameraActivity
+import io.github.tellyskin.camera.cameraName
+import io.github.tellyskin.camera.cameraNames
 import io.github.tellyskin.camera.cameraNumbers
+import io.github.tellyskin.camera.nameCamera
 import io.github.tellyskin.remote.ButtonRunner
 import io.github.tellyskin.remote.ButtonWizard
 import io.github.tellyskin.remote.Buttons
@@ -530,7 +533,13 @@ class HomeActivity : Activity() {
     private fun cameraRows(): List<Row> {
         val setUp = { start(CameraActivity.intent(this, setup = true)) }
         if (cameraNumbers(this).isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
-        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+    }
+
+    private fun chooseCameraToName(at: Int = 0, animate: Boolean = true) {
+        panel(getString(R.string.name_cameras), cameraNumbers(this).mapIndexed { i, n ->
+            Row(cameraName(this, listOf(n))) { askText(this, R.string.camera_name, cameraNames(this)[n], CameraActivity.NAME) { nameCamera(this, n, it); pop(); chooseCameraToName(i, animate = false) } }
+        }, animate = animate, focusAt = at)
     }
 
     // --- shows from the user's apps

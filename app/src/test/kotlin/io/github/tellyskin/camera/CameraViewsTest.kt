@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import io.github.tellyskin.remote.Button
 import io.github.tellyskin.remote.ButtonId
@@ -51,6 +52,7 @@ class CameraViewsTest {
     /** What was asked, and whether a login came with it. */
     private val asked = Collections.synchronizedList(mutableListOf<Pair<String, Boolean>>())
     private var password = "secret"
+    private var works = emptySet<String>()
 
     @Before fun recorder() {
         Security.addProvider(Keys())
@@ -65,14 +67,16 @@ class CameraViewsTest {
                         val login = head.find { line -> line.startsWith("Authorization") }
                         if (method == "DESCRIBE") asked += url.substringAfter("//").substringAfter("/") to (login != null)
                         val right = login(listOf("""Digest realm="vigi", nonce="1""""), "admin", password, method, url)
-                        val status = if (login != "Authorization: $right") "401 Unauthorized" else "404 Not Found"
+                        val status = if (login != "Authorization: $right") "401 Unauthorized" else if (works.any(url::endsWith)) "200 OK" else "404 Not Found"
                         it.getOutputStream().write("RTSP/1.0 $status\r\nCSeq: 1\r\nWWW-Authenticate: Digest realm=\"vigi\", nonce=\"1\"\r\nContent-Length: 0\r\n\r\n".toByteArray())
                     }
                 } }
             } catch (e: Exception) { /* The test is over, or the player hung up. */ }
         }
-        CameraStore(app).save(Nvr("127.0.0.1", server.localPort, "admin", "secret", (0..5).map { Camera(it, "/live/$it/1/avm") }))
+        CameraStore(app).save(listOf(recorder(server.localPort, 0..5)))
     }
+
+    private fun recorder(port: Int, numbers: IntRange, password: String = "secret", name: String = "") = Nvr("127.0.0.1", port, "admin", password, numbers.map { Camera(it, "/live/$it/1/avm") }, name)
 
     @After fun close() { server.close(); Security.removeProvider("AndroidKeyStore") }
 
@@ -112,6 +116,62 @@ class CameraViewsTest {
         assertTrue(screen.isFinishing)
         Thread.sleep(300)
         assertTrue("$asked", asked.isEmpty())
+    }
+
+    @Test fun `a recorder saved by an earlier version is still there`() {
+        val key = SecretKeySpec(ByteArray(16), "AES")
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, key) }
+        val old = """{"host":"192.168.1.10","port":554,"user":"admin","password":"secret","cameras":[{"number":3,"path":"/live/3/1/avm"}]}"""
+        fun text(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+        val data = cipher.doFinal(old.toByteArray())
+        app.getSharedPreferences("cameras", 0).edit().putString("nvr", text(cipher.iv) + ":" + text(data)).commit()
+        val nvr = CameraStore(app).load().single()
+        assertEquals(listOf("192.168.1.10", 554, "admin", "secret"), listOf(nvr.host, nvr.port, nvr.user, nvr.password))
+        assertEquals(listOf(Camera(3, "/live/3/1/avm")), nvr.cameras)
+    }
+
+    @Test fun `cameras of two devices are one list, and one refused login does not stop the other`() {
+        // The same pretend recorder, once with a wrong password.
+        CameraStore(app).save(listOf(recorder(server.localPort, 0..2, "wrong"), Nvr("localhost", server.localPort, "admin", "secret", listOf(Camera(3, "/lens", "/light")), "Garden")))
+        val screen = open(2, 3).get()
+        wait("no refusal") { screen.says("did not accept") }
+        wait("the other was not asked") { asked.any { it == "light" to true } && asked.any { it == "lens" to true } }
+        assertEquals(1, screen.window.decorView.all().count { it is TextView && "did not accept" in it.text })
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) screen.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT))
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) screen.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(screen.says("Camera 3"))
+    }
+
+    @Test fun `a second device is added with its own numbers, and can be removed again`() {
+        nameCamera(app, 3, "Gate")
+        CameraStore(app).save(listOf(recorder(1, 1..3, name = "Hall recorder")))
+        works = setOf("/live/1/1/avm", "/live/2/1/avm")
+        val controller = Robolectric.buildActivity(CameraActivity::class.java, CameraActivity.intent(app, setup = true)).setup().visible()
+        val screen = controller.get()
+        fun row(name: String) = screen.window.decorView.all().last { it.isShown && it !is TextView && it.contentDescription?.startsWith(name) == true }
+        fun type(name: String, text: String) = (screen.window.decorView.all().first { it is EditText && it.contentDescription == name } as EditText).setText(text)
+        fun tap(name: String) { row(name).performClick(); ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS) }
+        tap("Enter the address")
+        type("Address", "127.0.0.1"); type("Port", "${server.localPort}")
+        tap("Next"); type("Password", "secret"); tap("Connect")
+        wait("not added") { CameraStore(app).load().size == 2 }
+        assertEquals(listOf(1, 2, 3, 4, 5), cameraNumbers(app))
+        assertEquals(listOf(4, 5), CameraStore(app).load()[1].cameras.map { it.number })
+        assertTrue("the new one is shown", screen.says("Camera 4"))
+        controller.newIntent(CameraActivity.intent(app, setup = true))
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+        tap("Hall recorder"); tap("Remove"); tap("Remove")
+        assertEquals(listOf(4, 5), cameraNumbers(app))
+        assertEquals("the name does not go to another camera", "Camera 3", cameraName(app, listOf(3)))
+    }
+
+    @Test fun `a camera is shown with the name it was given`() {
+        nameCamera(app, 2, "  Front door ")
+        assertTrue(open(2).get().says("Front door"))
+        assertEquals("Front door, Camera 4", cameraName(app, listOf(2, 4)))
+        assertEquals("Cameras 1, 4", cameraName(app, listOf(1, 4)))
+        nameCamera(app, 2, " ")
+        assertEquals("Camera 2", cameraName(app, listOf(2)))
     }
 
     @Test fun `cameras that are gone are left out`() {

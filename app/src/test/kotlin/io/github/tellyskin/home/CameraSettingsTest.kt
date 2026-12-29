@@ -59,8 +59,24 @@ class CameraSettingsTest {
         val home = settings()
         home.row("Camera 2").performClick()
         same(CameraActivity.intent(app, Job.Cameras(listOf(2))), home.opened())
-        home.row("Set up again").performClick()
+        home.row("Add or change cameras").performClick()
         same(CameraActivity.intent(app, setup = true), home.opened())
+    }
+
+    @Test fun `a camera gets a name that is easy to remember`() {
+        saveCameraNumbers(app, listOf(1, 2).map { Camera(it, "/live/$it") })
+        val home = settings()
+        home.row("Name your cameras").performClick()
+        home.row("Camera 2").performClick()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        (dialog.window!!.decorView.all().first { it is android.widget.EditText } as android.widget.EditText).setText("Garden")
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue(home.row("Garden").isShown)
+        home.pop()
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        home.row("Garden").performClick()
+        same(CameraActivity.intent(app, Job.Cameras(listOf(2))), home.opened())
     }
 
     @Test fun `several cameras open together`() {

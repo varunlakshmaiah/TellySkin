@@ -10,7 +10,7 @@ Please do not open a public issue. Use **Security > Report a vulnerability** on 
 
 **Adding a theme from a phone** opens a small page on your home network, only while that screen is open. It needs the 6-digit code from the TV and closes after five wrong codes. It is plain HTTP, so someone already on your Wi-Fi could see the theme file as it is sent. The TV still asks before adding it.
 
-**Camera logins** are encrypted with a key held by Android's key store, left out of backups and never written to the log. A login the recorder refuses is not repeated by itself, so the account is not locked. RTSP itself is not encrypted, so keep cameras on a network you trust.
+**Camera logins** are encrypted with a key held by Android's key store, left out of backups and never written to the log. A login the recorder refuses is not repeated by itself, so the account is not locked. ONVIF sends the password only as a digest. Neither RTSP nor ONVIF is encrypted here, so keep cameras on a network you trust.
 
 **The accessibility service** only receives button presses. It has no permission to read what is on the screen. It is off until you turn it on.
 

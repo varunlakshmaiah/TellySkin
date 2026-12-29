@@ -34,6 +34,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import io.github.tellyskin.R
 import io.github.tellyskin.home.Row
+import io.github.tellyskin.home.askText
 import io.github.tellyskin.remote.ButtonMap
 import io.github.tellyskin.remote.Buttons
 import io.github.tellyskin.remote.Job
@@ -43,9 +44,10 @@ import io.github.tellyskin.theme.Box
 import io.github.tellyskin.theme.CLEAN
 import io.github.tellyskin.theme.StageView
 import io.github.tellyskin.theme.style
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-/** Shows the cameras of one recorder: one, or up to four at once. It has its own process, so the home screen stays small. */
+/** Shows the cameras: one, or up to four at once. It has its own process, so the home screen stays small. */
 @OptIn(UnstableApi::class)
 class CameraActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -55,7 +57,9 @@ class CameraActivity : Activity() {
     private lateinit var grid: LinearLayout
     private lateinit var bar: Bar
     private var panel: SetupView? = null
-    private var nvr: Nvr? = null
+    private var nvrs = emptyList<Nvr>()
+    /** The cameras of all recorders, as one list. */
+    private var cameras = emptyList<Camera>()
     private var at = 0
     private var tiles = emptyList<Tile>()
     /** The numbers a button asked for. */
@@ -63,8 +67,8 @@ class CameraActivity : Activity() {
     /** The buttons the user changed, so that those for cameras also work here. */
     private var buttons = ButtonMap({ "" }, {}, SystemClock::elapsedRealtime)
     private val presses = PressTracker()
-    /** Set once the recorder refuses the login. Nothing sends it again while this screen stays open. */
-    @Volatile private var refused: Answer? = null
+    /** The recorders that refused the login. Nothing sends it to them again while this screen stays open. */
+    private val refused = ConcurrentHashMap<Nvr, Answer>()
     private var visible = false
     /** Settings asked for the setup, so Back returns there and not to the cameras. */
     private var settingUp = false
@@ -82,8 +86,8 @@ class CameraActivity : Activity() {
         }
         setContentView(root)
         read(intent)
-        store.load()?.let(::watch)
-        if (settingUp || nvr == null) search()
+        store.load().ifEmpty { null }?.let(::watch)
+        if (settingUp || nvrs.isEmpty()) search()
     }
 
     private fun read(intent: Intent) {
@@ -98,7 +102,7 @@ class CameraActivity : Activity() {
         super.onNewIntent(intent)
         read(intent)
         if (settingUp) return search()
-        if (nvr == null) return
+        if (nvrs.isEmpty()) return
         show(null)
         showWanted()
     }
@@ -115,7 +119,7 @@ class CameraActivity : Activity() {
         visible = false
         stop()
         // Coming back is a new try, for a login that was put right in the recorder.
-        refused = null
+        refused.clear()
     }
 
     override fun onDestroy() {
@@ -126,18 +130,23 @@ class CameraActivity : Activity() {
 
     // --- playing
 
-    private fun watch(new: Nvr) {
-        nvr = new
-        refused = null
-        saveCameraNumbers(this, new.cameras)
+    private fun watch(all: List<Nvr>) {
+        use(all)
         show(null)
-        bar.fill(new.cameras.map(::name))
         showWanted()
+    }
+
+    private fun use(all: List<Nvr>) {
+        nvrs = all
+        cameras = all.flatMap { it.cameras }.sortedBy { it.number }
+        refused.clear()
+        saveCameraNumbers(this, cameras)
+        bar.fill(cameras.map(::name))
     }
 
     /** What the button asked for, without the cameras that are gone. Otherwise the first one. */
     private fun showWanted() {
-        val cameras = nvr?.cameras ?: return
+        if (cameras.isEmpty()) return
         display(wanted.mapNotNull { n -> cameras.find { it.number == n } }.ifEmpty { cameras.take(1) })
         if (visible) start()
     }
@@ -145,20 +154,19 @@ class CameraActivity : Activity() {
     private fun name(camera: Camera) = cameraName(this, listOf(camera.number))
 
     private fun go(to: Int) {
-        val cameras = nvr?.cameras ?: return
         display(listOf(cameras[to]))
         // Going quickly past cameras must not open a stream for each.
         later(NEXT, 300, ::start)
     }
 
     /** Makes room for these cameras: one fills the screen, two are side by side, more are in two rows. */
-    private fun display(cameras: List<Camera>) {
+    private fun display(shown: List<Camera>) {
         stop()
-        at = nvr!!.cameras.indexOf(cameras[0])
-        tiles = cameras.map { Tile(it, small = cameras.size > 1) }
+        at = cameras.indexOf(shown[0])
+        tiles = shown.map { camera -> Tile(nvrs.first { camera in it.cameras }, camera, small = shown.size > 1) }
         grid.removeAllViews()
         for (row in tiles.chunked(2)) grid.addView(LinearLayout(this).apply { for (tile in row) addView(tile, LinearLayout.LayoutParams(0, -1, 1f)) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (cameras.size > 1) bar.group(cameraName(this, cameras.map { it.number })) else bar.status(name(cameras[0]), R.string.connecting)
+        if (shown.size > 1) bar.group(cameraName(this, shown.map { it.number })) else bar.status(name(shown[0]), R.string.connecting)
     }
 
     private fun start() {
@@ -174,7 +182,7 @@ class CameraActivity : Activity() {
     private fun later(kind: Any, ms: Long, run: () -> Unit) = main.postAtTime(run, kind, SystemClock.uptimeMillis() + ms)
 
     /** The picture of one camera. A [small] one shares the screen: it has its own label, no sound, and a lighter stream. */
-    private inner class Tile(val camera: Camera, val small: Boolean) : FrameLayout(this@CameraActivity) {
+    private inner class Tile(val nvr: Nvr, val camera: Camera, val small: Boolean) : FrameLayout(this@CameraActivity) {
         private val video = SurfaceView(context)
         private val label = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -204,7 +212,7 @@ class CameraActivity : Activity() {
 
         fun start() {
             stop()
-            refused?.let { return state(reason(it)) }
+            refused[nvr]?.let { return state(reason(it)) }
             state(R.string.connecting)
             // Asking first sends a changed password once. Each player would send it again, and that can lock the account.
             ask()
@@ -220,7 +228,6 @@ class CameraActivity : Activity() {
         }
 
         private fun play() {
-            val nvr = nvr ?: return
             player = ExoPlayer.Builder(context)
                 .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(500, 1_500, 250, 500).build())
                 .setAudioAttributes(AudioAttributes.DEFAULT, !small)
@@ -280,13 +287,12 @@ class CameraActivity : Activity() {
         }
 
         private fun ask() {
-            val nvr = nvr ?: return
             val mine = turn
             worker.execute {
                 if (mine != turn) return@execute
-                val (answer, found) = refused?.let { it to path } ?: nvr.find(camera, small)
+                val (answer, found) = refused[nvr]?.let { it to path } ?: nvr.find(camera, small)
                 // Trying a refused login again would lock the account.
-                if (answer == Answer.DENIED || answer == Answer.LOGIN_TYPE) refused = answer
+                if (answer == Answer.DENIED || answer == Answer.LOGIN_TYPE) refused[nvr] = answer
                 main.post {
                     if (mine != turn || !visible) return@post
                     when (answer) {
@@ -316,8 +322,7 @@ class CameraActivity : Activity() {
 
     @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val cameras = nvr?.cameras
-        if (panel != null || cameras == null) return super.dispatchKeyEvent(event)
+        if (panel != null || cameras.isEmpty()) return super.dispatchKeyEvent(event)
         if (onCameraButton(event)) return true
         if (bar.isOpen) bar.open()
         // From a group, first to its first camera alone.
@@ -379,13 +384,26 @@ class CameraActivity : Activity() {
             }, params(Box(0f, 700f, 1920f, 380f)))
         }
 
+        private var rename: View? = null
+
+        /** Best done while looking at the picture, because then it is clear which camera it is. */
+        private fun nameThis() = cameras[at].number.let { number ->
+            askText(this@CameraActivity, R.string.camera_name, cameraNames(context)[number], NAME) {
+                nameCamera(context, number, it)
+                fill(cameras.map(::name))
+                title.text = cameraName(context, listOf(number))
+                close()
+            }
+        }
+
         fun fill(names: List<String>) {
             list.removeAllViews()
             names.forEachIndexed { i, name -> pill(name) { go(i) } }
+            rename = pill(getString(R.string.name_camera), ::nameThis)
             pill(getString(R.string.nvr_setup)) { search() }
         }
 
-        private fun pill(name: String, run: () -> Unit) = list.addView(TextView(context).apply {
+        private fun pill(name: String, run: () -> Unit): View = TextView(context).apply {
             text = name
             style(30f, Color.WHITE, CLEAN)
             setPadding(36, 22, 36, 22)
@@ -398,7 +416,8 @@ class CameraActivity : Activity() {
             paint(false)
             setOnFocusChangeListener { _, on -> paint(on) }
             setOnClickListener { run() }
-        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = 10; rightMargin = 10 })
+            list.addView(this, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = 10; rightMargin = 10 })
+        }
 
         fun status(name: String, state: Int, seconds: Int? = null) {
             title.text = name
@@ -418,6 +437,7 @@ class CameraActivity : Activity() {
 
         fun open() {
             visibility = View.VISIBLE
+            rename?.visibility = if (tiles.size == 1) View.VISIBLE else View.GONE
             if (!isOpen) { pills.visibility = View.VISIBLE; list.getChildAt(at)?.requestFocus() }
             main.removeCallbacks(hide)
             main.postDelayed(hide, SHOW_MS)
@@ -445,7 +465,12 @@ class CameraActivity : Activity() {
         SetupView(this, title, getString(note), problem?.let(::getString), busy, fields, rows, done, back).also(::show)
 
     /** Back from the first setup screen: to the cameras, or out when there are none yet or Settings asked. */
-    private fun leaveSetup() { nvr?.takeUnless { settingUp }?.let { show(null); start() } ?: finish() }
+    private fun leaveSetup() {
+        if (settingUp || cameras.isEmpty()) return finish()
+        show(null)
+        // The one that was shown may have been removed.
+        if (tiles.all { it.nvr in nvrs }) start() else showWanted()
+    }
 
     /** What the last search found, so that Back from the login does not search again. */
     private var found = emptyList<Device>()
@@ -462,10 +487,14 @@ class CameraActivity : Activity() {
 
     private fun list(note: Int = if (found.isEmpty()) R.string.nvr_none else R.string.nvr_choose, busy: Boolean = false) {
         val again = Row(getString(R.string.nvr_search_again)) { search() }
-        page(getString(R.string.nvr_find), note, found.map { device ->
+        page(getString(R.string.nvr_find), note, nvrs.map { nvr ->
+            Row(nvr.name.ifEmpty { nvr.host }, getString(R.string.nvr_added, nvr.host, nvr.cameras.joinToString(", ", transform = ::name))) {
+                login(forms.getOrPut("${nvr.host}:${nvr.port}") { Form(nvr.host, nvr.name.ifEmpty { null }, "${nvr.port}", user = nvr.user) })
+            }
+        } + found.filter { device -> nvrs.none { it.host == device.host } }.map { device ->
             Row(device.name, getString(if (device.isRecorder) R.string.nvr_is_recorder else R.string.nvr_is_camera, device.host)) { login(forms.getOrPut(device.host) { Form(device.host, device.name) }) }
         } + listOfNotNull(
-            Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { forms.getOrPut("") { Form(nvr?.host.orEmpty()) }.let { address(it, type = it.host.isEmpty(), back = ::list) } },
+            Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { forms.getOrPut("") { Form("") }.let { address(it, type = it.host.isEmpty(), back = ::list) } },
             again.takeUnless { busy },
         ), busy = busy, back = ::leaveSetup)
     }
@@ -495,8 +524,24 @@ class CameraActivity : Activity() {
         ), problem, back = back).focusField(at, type)
     }
 
+    /** The saved one that this form is about. */
+    private fun saved(form: Form) = nvrs.find { it.host == form.host && "${it.port}" == form.port }
+
+    private fun remove(nvr: Nvr, back: () -> Unit) {
+        page(getString(R.string.nvr_remove_this, nvr.name.ifEmpty { nvr.host }), R.string.nvr_remove_note, listOf(
+            Row(getString(R.string.nvr_remove)) { keep(nvrs - nvr); forms.clear(); list() },
+            Row(getString(R.string.nvr_cancel)) { back() },
+        ), back = back)
+    }
+
+    private fun keep(all: List<Nvr>) {
+        try { store.save(all) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the cameras: ${e.javaClass.simpleName}") }
+        use(all)
+        keepNames(this, cameras.map { it.number }.toSet())
+    }
+
     private fun login(form: Form, problem: Int? = null) {
-        val page = page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_login_note, listOf(
+        val page = page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_login_note, listOfNotNull(
             Row(getString(if (form.visible) R.string.nvr_hide_password else R.string.nvr_show_password)) { form.visible = !form.visible; login(form); panel?.focusRow(0) },
             Row(getString(R.string.nvr_connect)) {
                 when {
@@ -506,6 +551,7 @@ class CameraActivity : Activity() {
                 }
             },
             Row(getString(R.string.nvr_more), getString(R.string.nvr_more_hint, form.host, form.port, form.count)) { address(form) { login(form) } },
+            saved(form)?.let { nvr -> Row(getString(R.string.nvr_remove), nvr.cameras.joinToString(", ", transform = ::name)) { remove(nvr) { login(form) } } },
         ), listOf(
             Field(getString(R.string.nvr_user), form.user, 64, PLAIN_TEXT) { form.user = it.trim() },
             Field(getString(R.string.nvr_password), form.password, 64, PLAIN_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, hidden = !form.visible) { form.password = it },
@@ -518,22 +564,31 @@ class CameraActivity : Activity() {
         val port = form.port.toInt()
         page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_connecting, listOf(Row(getString(R.string.nvr_cancel)) { login(form) }), busy = true) { login(form) }
         val mine = panel
+        val device = found.find { it.host == form.host }
+        val service = device?.service
         worker.execute {
-            val login = Nvr(form.host, port, form.user, form.password, emptyList())
-            val (answer, cameras) = findCameras(form.count.toInt(), login::ask)
-            val new = Nvr(form.host, port, form.user, form.password, cameras)
+            val (answer, new) = lookUp(Nvr(form.host, port, form.user, form.password, emptyList(), form.name.orEmpty()), form.count.toInt(), service?.let(::listOf) ?: usualServices(form.host))
             main.post {
                 if (panel !== mine || isDestroyed) return@post
                 if (answer != Answer.OK) return@post login(form, when (answer) { Answer.MISSING -> R.string.nvr_empty; Answer.DENIED -> R.string.nvr_denied_check; else -> reason(answer) })
-                try { store.save(new) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the recorder: ${e.javaClass.simpleName}") }
+                val old = saved(form) ?: nvrs.find { it.host == new.host && it.port == new.port }
+                val others = nvrs - setOfNotNull(old)
+                val added = numbered(new.cameras, old?.cameras.orEmpty(), others.flatMap { it.cameras }.map { it.number }.toSet())
+                if (added.isEmpty()) return@post login(form, R.string.nvr_full)
+                keep(others + Nvr(new.host, new.port, new.user, new.password, added, new.name))
+                // "Tapo C200" says more than "Camera 7". A recorder's cameras have only their numbers.
+                if (device?.isRecorder == false) added.forEachIndexed { i, camera -> if (camera.number !in cameraNames(this)) nameCamera(this, camera.number, if (added.size == 1) device.name else "${device.name} ${i + 1}") }
                 settingUp = false
-                watch(new)
+                wanted = listOf(added[0].number)
+                watch(nvrs)
             }
         }
     }
 
     companion object {
         private const val STUCK_MS = 10_000L
+        /** The longest name of a camera. */
+        const val NAME = 24
         private const val SHOW_MS = 5_000L
         private val NEXT = Any()
         private const val VIEW = "view"

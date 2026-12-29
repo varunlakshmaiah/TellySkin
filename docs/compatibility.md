@@ -34,4 +34,4 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
 
 - Android 8 to 11, TVs with 1 GB of memory, and other brands.
 - On a real TV: Shows, and the screensaver starting by itself. Its preview works.
-- Cameras with a real recorder. They were tried on the emulator with a pretend one that sends H.264 video.
+- Cameras with a real recorder. They were tried on the emulator with a pretend one that sends H.264 video, and with a pretend two-lens ONVIF camera. No real ONVIF camera of another brand has been tried yet.
