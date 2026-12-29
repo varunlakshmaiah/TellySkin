@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.city-rain",
+  "name": "City Rain",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Picture: Gabriel Santiago (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFB65C",
+    "onAccent": "#1A0A00",
+    "panel": "#06080C"
+  },
+  "font": "tech",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/rain.webp",
+      "box": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "depth": 8,
+      "time": 1100
+    },
+    {
+      "type": "shade",
+      "from": "#66000000",
+      "to": "#44000000",
+      "direction": "down",
+      "box": [
+        0,
+        0,
+        1920,
+        378
+      ]
+    },
+    {
+      "type": "shade",
+      "from": "#44000000",
+      "to": "#F0000000",
+      "direction": "down",
+      "box": [
+        0,
+        378,
+        1920,
+        702
+      ]
+    },
+    {
+      "type": "glow",
+      "box": [
+        -300,
+        450,
+        2520,
+        1200
+      ],
+      "strength": 0.42
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        66
+      ],
+      "size": 220,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "dateSize": 34
+    },
+    {
+      "type": "name",
+      "box": [
+        1024,
+        412,
+        800,
+        80
+      ],
+      "size": 64,
+      "align": "right"
+    },
+    {
+      "type": "apps",
+      "layout": "mosaic",
+      "box": [
+        96,
+        498,
+        1728,
+        510
+      ],
+      "spacing": 20,
+      "corner": 28,
+      "dim": 0,
+      "spring": true,
+      "focus": {
+        "scale": 1.03,
+        "ring": "app",
+        "ringWidth": 7,
+        "halo": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TellySkin: add a theme</title>
+<style>
+  body { margin: 0 auto; max-width: 26rem; padding: 2rem 1.25rem; background: #0a0a0c; color: #f6f3ee; font: 1.125rem/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.75rem; margin: 0 0 1.5rem; }
+  label { display: block; margin: 0 0 1.5rem; }
+  input { display: block; box-sizing: border-box; width: 100%; margin-top: .5rem; padding: .875rem; border: 1px solid #77747f; border-radius: .75rem; background: #17171c; color: inherit; font: inherit; }
+  #code { font-size: 1.5rem; letter-spacing: .3em; }
+  button { width: 100%; padding: 1rem; border: 0; border-radius: .75rem; background: #f0bf5a; color: #0a0a0c; font: inherit; font-weight: 700; }
+  button:disabled { opacity: .5; }
+  :focus-visible { outline: 3px solid #f6f3ee; outline-offset: 3px; }
+</style>
+<h1>Add a theme to your TV</h1>
+<form>
+  <label>Code on your TV
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required></label>
+  <label>Theme file, ending in .tvtheme
+    <input id="file" type="file" required></label>
+  <button>Send to TV</button>
+</form>
+<p id="message" role="status"></p>
+<script>
+  const el = id => document.getElementById(id), button = document.querySelector('button');
+  el('code').value = /^#\d{6}$/.test(location.hash) ? location.hash.slice(1) : '';
+  document.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    const file = el('file').files[0], say = text => el('message').textContent = text;
+    if (file.size > 12 * 1024 * 1024) return say('This file is too large, limit 12 MB');
+    const post = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Code': el('code').value }, body });
+    button.disabled = true;
+    say('Sending…');
+    try {
+      let answer = await post('/check');
+      if (answer.ok) answer = await post('/theme', file);
+      say(await answer.text());
+      button.disabled = answer.ok;
+    } catch {
+      say('The TV did not answer. Check that “Add a theme” is open on the TV, and that both use the same Wi-Fi.');
+      button.disabled = false;
+    }
+  };
+</script>
+</html>

@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.stage",
+  "name": "Stage",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Drawn for TellySkin",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFFFFF",
+    "onAccent": "#0B0D12",
+    "panel": "#06080C"
+  },
+  "font": "sharp",
+  "layers": [
+    {
+      "type": "glow",
+      "box": [
+        0,
+        60,
+        1920,
+        1200
+      ],
+      "strength": 0.62,
+      "follow": true
+    },
+    {
+      "type": "glow",
+      "box": [
+        210,
+        780,
+        1500,
+        80
+      ],
+      "strength": 0.9,
+      "follow": true
+    },
+    {
+      "type": "name",
+      "box": [
+        96,
+        316,
+        1728,
+        180
+      ],
+      "size": 152,
+      "align": "center"
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        96,
+        670,
+        1728,
+        146
+      ],
+      "align": "center",
+      "spacing": 28,
+      "corner": 14,
+      "dim": 0,
+      "reflect": true,
+      "spring": true,
+      "time": 350,
+      "focus": {
+        "scale": 1.15,
+        "ring": "#FFFFFF",
+        "ringWidth": 3,
+        "halo": true
+      }
+    },
+    {
+      "type": "shade",
+      "from": "#A8000000",
+      "to": "#FF000000",
+      "direction": "down",
+      "box": [
+        0,
+        820,
+        1920,
+        230
+      ]
+    },
+    {
+      "type": "shade",
+      "from": "#FF000000",
+      "to": "#FF000000",
+      "direction": "down",
+      "box": [
+        0,
+        1050,
+        1920,
+        30
+      ]
+    },
+    {
+      "type": "glow",
+      "box": [
+        210,
+        817,
+        1500,
+        6
+      ],
+      "strength": 1,
+      "follow": true,
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        52
+      ],
+      "size": 92,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "dateSize": 30
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+TellySkin
+Copyright 2026 The TellySkin contributors
+
+The code is licensed under the Apache License 2.0, see LICENSE.
+
+Also in this repository, under their own licences:
+- Themes in themes/: each theme's README.md names the makers and licences of its pictures.
+- The built-in themes Horizon and Black silk: CC-BY-4.0, made for TellySkin.
+- Fonts in app/src/main/res/font: SIL Open Font License 1.1, see app/src/main/assets/licenses/fonts.txt.
+
+The app contains AndroidX Media3 and Guava (Apache License 2.0).

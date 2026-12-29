@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.high-ridge",
+  "name": "High Ridge",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Picture: Teddy Kelley (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFFFFF",
+    "onAccent": "#0B0D12",
+    "panel": "#06080C"
+  },
+  "font": "modern",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/ridge.webp",
+      "box": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "depthY": 4,
+      "time": 1100
+    },
+    {
+      "type": "shade",
+      "from": "#E6000000",
+      "to": "#00000000",
+      "direction": "right",
+      "box": [
+        0,
+        0,
+        1240,
+        1080
+      ]
+    },
+    {
+      "type": "shade",
+      "from": "#00000000",
+      "to": "#CC000000",
+      "direction": "down",
+      "box": [
+        0,
+        670,
+        1920,
+        410
+      ]
+    },
+    {
+      "type": "clock",
+      "at": [
+        68,
+        74
+      ],
+      "size": 128,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "dateSize": 31
+    },
+    {
+      "type": "name",
+      "box": [
+        740,
+        850,
+        1084,
+        128
+      ],
+      "size": 104,
+      "align": "right"
+    },
+    {
+      "type": "glow",
+      "box": [
+        1424,
+        988,
+        460,
+        6
+      ],
+      "strength": 1
+    },
+    {
+      "type": "apps",
+      "layout": "grid",
+      "box": [
+        64,
+        320,
+        580,
+        696
+      ],
+      "columns": 2,
+      "spacing": 20,
+      "corner": 20,
+      "dim": 0.22,
+      "shelf": {
+        "fill": "#1CFFFFFF",
+        "line": "#2EFFFFFF",
+        "pad": 32,
+        "corner": 36,
+        "top": 32
+      },
+      "focus": {
+        "scale": 1.05,
+        "ring": "#FFFFFF",
+        "ringWidth": 4
+      }
+    }
+  ]
+}

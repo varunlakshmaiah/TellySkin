@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.peacock",
+  "name": "Peacock",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Picture: Bernard Spragg (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#19D3B4",
+    "onAccent": "#00110E",
+    "panel": "#020B0A"
+  },
+  "font": "geometric",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/peacock_fan.webp",
+      "depth": -7,
+      "box": [
+        0,
+        0,
+        1405,
+        1080
+      ],
+      "sweep": true
+    },
+    {
+      "type": "shade",
+      "from": "#D9000000",
+      "to": "#00000000",
+      "direction": "down",
+      "box": [
+        0,
+        0,
+        1200,
+        300
+      ]
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        50
+      ],
+      "size": 112,
+      "date": true,
+      "dateColor": "#BFF5EA"
+    },
+    {
+      "type": "apps",
+      "layout": "list",
+      "box": [
+        1290,
+        190,
+        534,
+        800
+      ],
+      "size": 56,
+      "color": "#D9F2EC",
+      "focus": {
+        "fill": "#19D3B4",
+        "color": "#00110E"
+      }
+    }
+  ]
+}

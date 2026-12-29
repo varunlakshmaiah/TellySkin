@@ -1,0 +1,11 @@
+{
+  "liveTv": { "component": "com.tcl.tv/com.tcl.player.TVActivity" },
+  "picture": { "component": "com.android.tv.settings/com.tcl.settings.PictureActivity" },
+  "sound": { "component": "com.android.tv.settings/.device.displaysound.DisplaySoundActivity" },
+  "network": { "component": "com.android.tv.settings/.connectivity.NetworkActivity" },
+  "appButtons": [242, 245, 752, 641, 456, 651],
+  "buttons": {
+    "242": "Netflix", "245": "YouTube", "752": "Prime Video", "641": "Sony LIV", "456": "TCL Channel", "651": "Web",
+    "417": "Input", "365": "TV", "341": "SAT", "139": "Menu", "233": "Settings", "370": "Subtitle", "113": "Mute"
+  }
+}

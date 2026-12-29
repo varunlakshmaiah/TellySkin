@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The tag must match the version
+        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      # No shared build cache here, so nothing from a pull request can reach a release.
+      - run: ./gradlew --no-build-cache testDebugUnitTest lintDebug
+      - run: python3 tools/themes.py pack
+      - name: Build and sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          TELLYSKIN_KEYSTORE: ${{ runner.temp }}/release.jks
+          TELLYSKIN_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TELLYSKIN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          TELLYSKIN_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::The signing secrets are missing, see docs/maintaining.md"; exit 1; }
+          trap 'rm -f "$TELLYSKIN_KEYSTORE"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$TELLYSKIN_KEYSTORE"
+          ./gradlew --no-build-cache --no-configuration-cache assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk dist/TellySkin.apk
+      - run: cd dist && sha256sum TellySkin.apk *.tvtheme > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "TellySkin ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

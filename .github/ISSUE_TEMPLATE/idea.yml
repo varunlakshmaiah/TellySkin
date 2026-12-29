@@ -1,0 +1,9 @@
+name: Idea
+description: Suggest a feature or a theme setting
+labels: [idea]
+body:
+  - type: textarea
+    attributes: { label: "What would you like to do on your TV?" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "How do you do it today?" }

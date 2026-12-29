@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.dot-matrix",
+  "name": "Dot Matrix",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Drawn for TellySkin",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFB000",
+    "onAccent": "#140C00",
+    "panel": "#06080C"
+  },
+  "font": "clean",
+  "layers": [
+    {
+      "type": "apps",
+      "layout": "dots",
+      "box": [
+        0,
+        0,
+        1920,
+        1080
+      ]
+    }
+  ]
+}

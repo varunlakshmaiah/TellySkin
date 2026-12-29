@@ -1,0 +1,84 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.aurora",
+  "name": "Aurora",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Picture: Sebastian Kowalski (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#7CFF6B",
+    "onAccent": "#041500",
+    "panel": "#030806"
+  },
+  "font": "geometric",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/aurora_sky.webp",
+      "depth": -6,
+      "box": [
+        0,
+        0,
+        1920,
+        1080
+      ]
+    },
+    {
+      "type": "clock",
+      "at": [
+        520,
+        440
+      ],
+      "size": 400,
+      "date": true,
+      "dateAt": [
+        96,
+        74
+      ],
+      "dateColor": "#FFFFFF"
+    },
+    {
+      "type": "image",
+      "src": "images/aurora_land.webp",
+      "depth": 5,
+      "box": [
+        0,
+        782,
+        1920,
+        298
+      ]
+    },
+    {
+      "type": "shade",
+      "from": "#00000000",
+      "to": "#E6000000",
+      "direction": "down",
+      "box": [
+        0,
+        860,
+        1920,
+        220
+      ]
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        96,
+        922,
+        1728,
+        108
+      ],
+      "spacing": 24,
+      "show": "name-then-banner",
+      "size": 34,
+      "color": "#EAF7EA",
+      "focus": {
+        "scale": 1.2,
+        "lift": 8,
+        "ring": "#7CFF6B"
+      }
+    }
+  ]
+}

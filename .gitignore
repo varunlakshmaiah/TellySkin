@@ -1,0 +1,17 @@
+design/
+build/
+.gradle/
+.kotlin/
+local.properties
+.idea/
+*.iml
+.superpowers/
+.DS_Store
+dist/
+__pycache__/
+# Keys and logins
+*.jks
+*.keystore
+*.p12
+*.pem
+.env*

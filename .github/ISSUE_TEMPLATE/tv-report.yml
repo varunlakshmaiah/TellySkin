@@ -1,0 +1,23 @@
+name: It works / it does not work on my TV
+description: Tell us how TellySkin runs on your TV
+labels: [tv-report]
+body:
+  - type: input
+    attributes: { label: "TV brand and model", placeholder: "Sony Bravia XR-55A80J" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: "Android version and memory, if you know them", placeholder: "Android 12, 2 GB" }
+  - type: input
+    attributes: { label: "TellySkin version and theme" }
+    validations: { required: true }
+  - type: checkboxes
+    attributes:
+      label: What works
+      options:
+        - label: Opens and moves smoothly
+        - label: Home button opens TellySkin
+        - label: Still there after a restart
+        - label: Changed remote buttons
+        - label: Adding a theme from a phone
+  - type: textarea
+    attributes: { label: "What does not work, and what you did just before", description: "Please leave out passwords and pictures from your cameras." }

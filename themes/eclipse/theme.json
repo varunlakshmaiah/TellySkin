@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.eclipse",
+  "name": "Eclipse",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Drawn for TellySkin",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFFFFF",
+    "onAccent": "#0B0D12",
+    "panel": "#06080C"
+  },
+  "font": "round",
+  "layers": [
+    {
+      "type": "glow",
+      "box": [
+        10,
+        -350,
+        1900,
+        1500
+      ],
+      "strength": 0.34
+    },
+    {
+      "type": "image",
+      "src": "images/corona.webp",
+      "box": [
+        420,
+        -140,
+        1080,
+        1080
+      ],
+      "tint": "app",
+      "spin": 24,
+      "time": 1000
+    },
+    {
+      "type": "image",
+      "src": "images/disc.webp",
+      "box": [
+        695,
+        135,
+        530,
+        530
+      ]
+    },
+    {
+      "type": "image",
+      "src": "images/bead.webp",
+      "box": [
+        755,
+        100,
+        150,
+        150
+      ],
+      "spin": 24,
+      "pivot": [
+        960,
+        400
+      ],
+      "time": 1000
+    },
+    {
+      "type": "app",
+      "box": [
+        784,
+        301,
+        352,
+        198
+      ],
+      "corner": 24
+    },
+    {
+      "type": "name",
+      "box": [
+        260,
+        730,
+        1400,
+        80
+      ],
+      "size": 62,
+      "align": "center"
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        52
+      ],
+      "size": 104,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "dateSize": 30
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        96,
+        883,
+        1728,
+        113
+      ],
+      "align": "center",
+      "spacing": 20,
+      "corner": 16,
+      "dim": 0.3,
+      "focus": {
+        "lift": 10,
+        "ring": "#FFFFFF",
+        "ringWidth": 3,
+        "halo": true
+      }
+    }
+  ]
+}

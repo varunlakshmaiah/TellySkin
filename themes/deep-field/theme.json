@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.deep-field",
+  "name": "Deep Field",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC-BY-4.0. Picture: NASA, ESA, CSA, STScI",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFB65C",
+    "onAccent": "#1A0A00",
+    "panel": "#07040A"
+  },
+  "font": "wide",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/deep_sky.webp",
+      "depth": -6,
+      "box": [
+        0,
+        62,
+        1920,
+        977
+      ]
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        54
+      ],
+      "size": 88,
+      "date": true,
+      "dateColor": "#FFD9B0"
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        96,
+        846,
+        1728,
+        110
+      ],
+      "spacing": 24,
+      "focus": {
+        "scale": 1.14,
+        "lift": 18,
+        "ring": "#FFFFFF"
+      }
+    }
+  ]
+}

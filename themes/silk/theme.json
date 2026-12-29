@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.silk",
+  "name": "Silk",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Drawn for TellySkin",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFFFFF",
+    "onAccent": "#0B0D12",
+    "panel": "#06080C"
+  },
+  "font": "sleek",
+  "layers": [
+    {
+      "type": "glow",
+      "box": [
+        150,
+        -150,
+        1800,
+        1100
+      ],
+      "strength": 0.3
+    },
+    {
+      "type": "image",
+      "src": "images/ribbons.webp",
+      "box": [
+        -150,
+        0,
+        2220,
+        740
+      ],
+      "tint": "app",
+      "depth": 15,
+      "stretch": 0.1,
+      "time": 1200
+    },
+    {
+      "type": "name",
+      "box": [
+        688,
+        700,
+        1136,
+        128
+      ],
+      "size": 108,
+      "align": "left"
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        50
+      ],
+      "size": 136,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "dateSize": 32
+    },
+    {
+      "type": "apps",
+      "layout": "strip",
+      "box": [
+        96,
+        682,
+        1728,
+        315
+      ],
+      "spacing": 24,
+      "corner": 28,
+      "dim": 0,
+      "time": 450,
+      "focus": {
+        "ring": "#FFFFFF",
+        "ringWidth": 4,
+        "halo": true
+      }
+    }
+  ]
+}

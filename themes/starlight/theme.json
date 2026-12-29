@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.starlight",
+  "name": "Starlight",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Picture: Paul Stewart (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#FFFFFF",
+    "onAccent": "#0B0D12",
+    "panel": "#06080C"
+  },
+  "font": "light",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/arch.webp",
+      "box": [
+        -30,
+        0,
+        1980,
+        781
+      ],
+      "depth": 7,
+      "time": 1100
+    },
+    {
+      "type": "shade",
+      "from": "#00000000",
+      "to": "#FF000000",
+      "direction": "down",
+      "box": [
+        0,
+        432,
+        1920,
+        350
+      ]
+    },
+    {
+      "type": "clock",
+      "at": [
+        960,
+        352
+      ],
+      "size": 200,
+      "date": true,
+      "dateColor": "#CCFFFFFF",
+      "align": "center",
+      "dateSize": 36
+    },
+    {
+      "type": "name",
+      "box": [
+        160,
+        706,
+        1600,
+        60
+      ],
+      "size": 46,
+      "align": "center"
+    },
+    {
+      "type": "apps",
+      "layout": "row",
+      "box": [
+        160,
+        820,
+        1600,
+        122
+      ],
+      "align": "center",
+      "spacing": 20,
+      "corner": 24,
+      "dim": 0,
+      "spring": true,
+      "time": 320,
+      "shelf": {
+        "fill": "#22FFFFFF",
+        "line": "#38FFFFFF",
+        "pad": 32,
+        "corner": 44
+      },
+      "focus": {
+        "scale": 1.12,
+        "lift": 14,
+        "ring": "#FFFFFF",
+        "ringWidth": 3,
+        "halo": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.abyss",
+  "name": "Abyss",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC0-1.0. Pictures: Romain Guy, Jan Helebrant (CC0)",
+  "colors": {
+    "text": "#FFFFFF",
+    "accent": "#35D6FF",
+    "onAccent": "#00131A",
+    "panel": "#01060C"
+  },
+  "font": "clean",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/abyss_water.webp",
+      "depth": -5,
+      "box": [
+        63,
+        0,
+        1508,
+        1080
+      ]
+    },
+    {
+      "type": "image",
+      "src": "images/abyss_blue.webp",
+      "depth": -3,
+      "box": [
+        981,
+        654,
+        344,
+        400
+      ]
+    },
+    {
+      "type": "image",
+      "src": "images/abyss_rose.webp",
+      "depth": 8,
+      "box": [
+        13,
+        118,
+        975,
+        904
+      ]
+    },
+    {
+      "type": "particles",
+      "src": "images/bubble.webp",
+      "count": 20,
+      "move": "rise"
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        50
+      ],
+      "size": 112,
+      "date": true,
+      "dateColor": "#BDEFFF"
+    },
+    {
+      "type": "apps",
+      "layout": "wheel",
+      "box": [
+        1340,
+        220,
+        520,
+        680
+      ],
+      "radius": 900,
+      "side": "right",
+      "focus": {
+        "scale": 1.28,
+        "ring": "#35D6FF"
+      }
+    }
+  ]
+}
