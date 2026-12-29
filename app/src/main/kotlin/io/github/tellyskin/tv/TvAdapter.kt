@@ -1,5 +1,6 @@
 package io.github.tellyskin.tv
 
+import android.media.tv.TvInputInfo
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -12,6 +13,10 @@ data class Target(val action: String? = null, val component: String? = null, val
 
 /** Android ends the id of every input that is part of the TV itself with HW and a number. */
 fun builtInTuner(tunerIds: List<String>): String? = tunerIds.firstOrNull { Regex("/HW\\d+$").containsMatchIn(it) }
+
+/** Amazon's live TV app is on every Fire TV, also on a stick that has no antenna, and shows an empty page there. [inputs] are the type and id of each. */
+fun hasLiveTv(fireTv: Boolean, inputs: List<Pair<Int, String>>) = !fireTv ||
+    inputs.any { it.first == TvInputInfo.TYPE_HDMI } || builtInTuner(inputs.filter { it.first == TvInputInfo.TYPE_TUNER }.map { it.second }) != null
 
 /** Finds how this TV opens its own screens. [brandFile] returns the data file for a brand, if there is one. */
 class TvAdapter(private val brandFile: (String) -> String?) {

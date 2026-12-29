@@ -37,6 +37,7 @@ python3 -m unittest discover tools
 ```
 
 - Write a test that fails first, then the fix.
+- Android TV, Google TV and Fire TV are equal. Anything made for one of them must leave the others as they are, with a test for both, as in [`TvScreensTest`](app/src/test/kotlin/io/github/tellyskin/tv/TvScreensTest.kt).
 - Keep it light: no new library for a few lines of code, and nothing that works in the background.
 - Text people see goes in `app/src/main/res/values/strings.xml`, in plain words.
 - For a new feature, please open an issue first. Anything that slows the home screen stays out.

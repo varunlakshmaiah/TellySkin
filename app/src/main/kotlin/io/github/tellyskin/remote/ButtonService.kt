@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import io.github.tellyskin.home.HomeActivity
 import io.github.tellyskin.home.HomeScreens
 import io.github.tellyskin.home.saved
+import io.github.tellyskin.tv.isFireTv
 import io.github.tellyskin.update.Updates
 
 /** Lets changed buttons work in every app. It only compares each press with the user's short list, and on Fire TV it brings TellySkin back for Home. */
@@ -15,7 +16,7 @@ class ButtonService : AccessibilityService() {
     private var runner: ButtonRunner? = null
 
     /** Fire TV opens its own home screen before a service sees the Home button. Null on every other TV. */
-    private val fireTvHome by lazy { HomeScreens(this).openSystem?.component?.takeIf { packageManager.hasSystemFeature("amazon.hardware.fire_tv") } }
+    private val fireTvHome by lazy { HomeScreens(this).openSystem?.component?.takeIf { isFireTv } }
 
     override fun onServiceConnected() {
         runner = ButtonRunner(this, fromService = true)
