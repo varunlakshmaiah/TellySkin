@@ -3,6 +3,7 @@
 | Device | Android | Home button | Changed buttons | Themes | Tested version |
 |---|---|---|---|---|---|
 | TCL Smart TV Pro (Google TV), 2.4 GB | 12 | Yes, with the button service. Google's home shows first after a restart | Yes | Yes | 0.1 |
+| Amazon Fire TV Stick 4K, 2nd generation (AFTKM), Fire OS 8.1, 1.7 GB | 11 | Yes, with the button service. Not tried after a restart | Not tried | Yes, five of ten are slower | 0.1.0 |
 | Android emulator, 1080p | 15 | Yes, also after a restart | Yes | Yes | 0.1.0 |
 
 Something else? Please [tell us how it went](https://github.com/varunlakshmaiah/TellySkin/issues/new/choose).
@@ -30,8 +31,18 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
 - Google's launcher has a higher rank there, so Android's own "Default home app" screen cannot choose TellySkin. Settings > Home screen uses the button service instead.
 - TCL stops new apps from starting by themselves. Allow Auto-start for TellySkin in the TV's safety app, or from a computer: `adb shell appops set io.github.tellyskin APP_AUTO_START allow`.
 
+## Notes for Fire TV
+
+- Newer sticks with Vega OS cannot run Android apps, so TellySkin does not work on them.
+- Fire OS opens Amazon's home screen before any app sees the Home button. The button service notices that and brings TellySkin forward, about 0.1 to 0.4 seconds later.
+- Fire OS has no screen to turn the button service on. Use a computer. This replaces any other accessibility service that is on:
+  `adb shell settings put secure enabled_accessibility_services io.github.tellyskin/io.github.tellyskin.remote.ButtonService`
+  `adb shell settings put secure accessibility_enabled 1`
+- Amazon's Settings opens from TellySkin. Another app that asks for the main Settings screen may land on TellySkin instead.
+- Eclipse, Ribbons, Stage, Black silk and City Rain often draw at half speed there. The other five are smooth.
+
 ## Not tested yet
 
-- Android 8 to 11, TVs with 1 GB of memory, and other brands.
+- Android 8 to 10, TVs with 1 GB of memory, and other brands.
 - On a real TV: Shows, and the screensaver starting by itself. Its preview works.
 - Cameras with a real recorder. They were tried on the emulator with a pretend one that sends H.264 video, and with a pretend two-lens ONVIF camera. No real ONVIF camera of another brand has been tried yet.

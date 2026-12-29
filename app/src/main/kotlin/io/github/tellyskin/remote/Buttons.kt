@@ -24,6 +24,21 @@ object Buttons {
     var turnOff: (() -> Unit)? = null
     var homeInFront = false
 
+    /** Long enough for a slow TV to open its home screen. */
+    private const val VISIT_MS = 5_000L
+    private var visit = -VISIT_MS
+
+    /** The user is opening the TV's own home screen on purpose, so it may stay. */
+    fun visitSystemHome() { visit = SystemClock.elapsedRealtime() }
+
+    /** Ends a second after the home screen opened, which Fire TV tells twice. Going back to it later counts as Home again. */
+    fun visitingSystemHome(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - visit !in 0 until VISIT_MS) return false
+        visit = minOf(visit, now - VISIT_MS + 1_000)
+        return true
+    }
+
     /** The open wizard sees every press first. It returns true for a press that must go no further. */
     var wizard: ((KeyEvent, Boolean) -> Boolean)? = null
 

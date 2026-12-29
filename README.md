@@ -79,7 +79,7 @@ TellySkin has no ads, analytics or accounts, and sends nothing about you to anyo
 | Permission | Why | When |
 |---|---|---|
 | Network | Taking a theme from your phone, cameras on your network, and pictures of shows | Only while you use them |
-| Accessibility service | Catches the remote buttons you changed. It cannot read the screen | Off until you turn it on |
+| Accessibility service | Catches the remote buttons you changed and, on Fire TV, sees when Amazon's home screen opens. It cannot read the screen | Off until you turn it on |
 | Read TV listings | Rows of shows from your apps | Asked only if you turn Shows on |
 | Write secure settings | Changing the TV's screensaver | Only if you give it from a computer |
 

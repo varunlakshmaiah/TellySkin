@@ -713,6 +713,8 @@ class HomeActivity : Activity() {
     private fun screen(kind: Kind, label: Int, hint: Int) = screens[kind]?.let { row(label, hint) { start(it) } }
 
     fun start(intent: Intent) = try {
+        // Fire TV shows its home screen for a moment before its settings.
+        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Settings.ACTION_SETTINGS) Buttons.visitSystemHome()
         startActivity(intent)
     } catch (e: Exception) { // Not there any more, or not allowed: both can differ between TVs.
         Log.w(TAG, "Cannot open $intent", e)

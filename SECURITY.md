@@ -12,7 +12,7 @@ Please do not open a public issue. Use **Security > Report a vulnerability** on 
 
 **Camera logins** are encrypted with a key held by Android's key store, left out of backups and never written to the log. A login the recorder refuses is not repeated by itself, so the account is not locked. ONVIF sends the password only as a digest. Neither RTSP nor ONVIF is encrypted here, so keep cameras on a network you trust.
 
-**The accessibility service** only receives button presses. It has no permission to read what is on the screen. It is off until you turn it on.
+**The accessibility service** only receives button presses. On Fire TV it is also told when a screen of Amazon's launcher opens, and which one, so that Home can open TellySkin. It has no permission to read what is on the screen. It is off until you turn it on.
 
 **Other apps** can ask TellySkin to open its own pages or show a theme question, nothing more.
 

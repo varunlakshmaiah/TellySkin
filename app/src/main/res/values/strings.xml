@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">TellySkin</string>
     <string name="button_service_name">TellySkin buttons</string>
-    <string name="button_service_description">Lets the buttons you changed work in every app. It only sees button presses. It cannot read what is on your screen, and it saves and sends nothing.</string>
+    <string name="button_service_description">Lets the buttons you changed work in every app. It only sees button presses and, on Fire TV, when the TV\u2019s own home screen opens. It cannot read what is on your screen, and it saves and sends nothing.</string>
     <string name="all_apps">All apps</string>
     <string name="tv_tools">TV tools</string>
     <string name="choose_app">Choose an app</string>
@@ -131,7 +131,7 @@
     <string name="every_app_unused">On, but no button needs it now</string>
     <string name="every_app_off">Off. Some buttons need this</string>
     <string name="every_app_blocked">Blocked by this TV</string>
-    <string name="permission_note">Some buttons open an app before TellySkin sees them. To catch them, turn on \u201cTellySkin buttons\u201d in your TV\u2019s accessibility settings.\nIt sees button presses only. It cannot read your screen, and it saves and sends nothing.</string>
+    <string name="permission_note">Some buttons open an app before TellySkin sees them. To catch them, turn on \u201cTellySkin buttons\u201d in your TV\u2019s accessibility settings.\nIt sees button presses and, on Fire TV, when the TV\u2019s own home screen opens. It cannot read your screen, and it saves and sends nothing.</string>
     <string name="permission_blocked">You turned it on, but this TV stops it from starting. Look for \u201cAuto-start\u201d in your TV\u2019s settings or safety app, and allow TellySkin.</string>
     <string name="open_tv_settings">Open TV settings</string>
     <string name="open_tv_settings_hint">Then choose TellySkin buttons</string>
