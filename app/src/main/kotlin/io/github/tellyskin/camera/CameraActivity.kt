@@ -64,6 +64,8 @@ class CameraActivity : Activity() {
     private var at = 0
     /** The picture in MultiCam that OK opens. */
     private var chosen = 0
+    /** The arrows move the chosen picture itself, until OK or Back. */
+    private var moving = false
     /** The group that Back returns to, and the picture that was opened from it. */
     private var cameFrom: Pair<List<Camera>, Int>? = null
     private var tiles = emptyList<Tile>()
@@ -184,6 +186,8 @@ class CameraActivity : Activity() {
         tiles = shown.map { camera -> Tile(nvrs.first { camera in it.cameras }, camera, small = shown.size > 1) }
         grid.removeAllViews()
         tiles.forEach(grid::addView)
+        grid.order = tiles
+        moving = false
         choose(0)
         if (shown.size > 1) bar.group() else bar.status(name(shown[0]), R.string.connecting)
     }
@@ -197,6 +201,21 @@ class CameraActivity : Activity() {
         // First the old one lets go of the sound.
         tiles.forEachIndexed { i, tile -> if (i != index) tile.mark(false) }
         tiles[index].mark(true)
+    }
+
+    private fun move(on: Boolean) {
+        moving = on
+        bar.close()
+        tiles[chosen].showMoving(on)
+    }
+
+    /** Changes places with the next picture in that direction. */
+    private fun moveChosen(x: Int, y: Int) {
+        val to = neighbour(places(tiles.size), chosen, x, y) ?: return
+        tiles = tiles.toMutableList().also { it[chosen] = tiles[to]; it[to] = tiles[chosen] }
+        chosen = to
+        grid.order = tiles
+        saveMultiCam(this, tiles.map { it.camera.number })
     }
 
     private fun openChosen() {
@@ -250,9 +269,11 @@ class CameraActivity : Activity() {
             setShadowLayer(6f, 0f, 1f, Color.BLACK)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        private val edgeWidth = (3 * resources.displayMetrics.density).toInt()
+        private val edge = GradientDrawable().apply { setStroke(edgeWidth, Color.WHITE) }
         /** A view of its own, because the video would cut holes into a foreground. */
         private val frame = View(context).apply {
-            background = GradientDrawable().apply { setStroke((3 * resources.displayMetrics.density).toInt(), Color.WHITE) }
+            background = edge
             visibility = View.GONE
         }
         private var player: ExoPlayer? = null
@@ -260,14 +281,24 @@ class CameraActivity : Activity() {
         private var tries = 0
         /** Goes up with every stop, so that late answers for an earlier start are ignored. */
         @Volatile private var turn = 0
+        /** Width by height of the video, or 0 when it is not known yet. */
+        private var shape = 0f
+
+        /** The video fills this picture as far as its shape allows, also after it moved to a place of another size. */
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val (width, height) = MeasureSpec.getSize(widthSpec) to MeasureSpec.getSize(heightSpec)
+            if (shape > 0) video.layoutParams.let { it.width = minOf(width, (height * shape).toInt()); it.height = minOf(height, (width / shape).toInt()) }
+            super.onMeasure(widthSpec, heightSpec)
+        }
+
         val hasPicture get() = video.alpha == 1f
 
         init {
             video.alpha = 0f
             addView(video, LayoutParams(-1, -1, Gravity.CENTER))
-            val edge = (20 * resources.displayMetrics.density).toInt()
+            val margin = (20 * resources.displayMetrics.density).toInt()
             contentDescription = name(camera)
-            if (small) addView(label, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(edge, edge, edge, edge) })
+            if (small) addView(label, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(margin, margin, margin, margin) })
             addView(frame, LayoutParams(-1, -1))
             if (small) state(R.string.connecting)
         }
@@ -280,9 +311,21 @@ class CameraActivity : Activity() {
             if (on) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
         }
 
+        /** What the label says below the name. */
+        private var line = ""
+
         private fun state(text: Int, seconds: Int? = null) {
             if (!small) return bar.status(name(camera), text, seconds)
-            label.text = if (text == R.string.live) name(camera) else name(camera) + "\n" + stateText(text, seconds)
+            line = if (text == R.string.live) "" else stateText(text, seconds)
+            if (!moved) label.text = listOf(name(camera), line).filter { it.isNotEmpty() }.joinToString("\n")
+        }
+
+        private var moved = false
+
+        fun showMoving(on: Boolean) {
+            moved = on
+            edge.setStroke(edgeWidth * if (on) 2 else 1, if (on) MOVING else Color.WHITE)
+            label.text = listOf(name(camera), if (on) getString(R.string.multicam_moving) else line).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
         fun start() {
@@ -355,8 +398,8 @@ class CameraActivity : Activity() {
 
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width == 0 || size.height == 0 || from !== player) return
-                val shape = size.width * size.pixelWidthHeightRatio / size.height
-                video.layoutParams = LayoutParams(minOf(width, (height * shape).toInt()), minOf(height, (width / shape).toInt()), Gravity.CENTER)
+                shape = size.width * size.pixelWidthHeightRatio / size.height
+                requestLayout()
             }
         }
 
@@ -416,7 +459,16 @@ class CameraActivity : Activity() {
             x != 0 -> step(x)
             else -> null
         }
-        val run: (() -> Unit)? = when (event.keyCode) {
+        val run: (() -> Unit)? = if (moving) when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ({ moveChosen(1, 0) })
+            KeyEvent.KEYCODE_DPAD_LEFT -> ({ moveChosen(-1, 0) })
+            KeyEvent.KEYCODE_DPAD_DOWN -> ({ moveChosen(0, 1) })
+            KeyEvent.KEYCODE_DPAD_UP -> ({ moveChosen(0, -1) })
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU -> ({ move(false) })
+            KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
+            else -> null
+        } else when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
             KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> arrow(1, 0)
@@ -490,6 +542,7 @@ class CameraActivity : Activity() {
             if (tiles.size > 1) {
                 val counts = (2..minOf(Job.MOST, single.size)).associateWith { n -> pill("$n", getString(R.string.multicam_count, n), MosaicIcon(n)) { changeCount(n) } }
                 pill(getString(R.string.multicam_choose)) { chooseMulti(tiles.map { it.camera.number }) }
+                pill(getString(R.string.multicam_move)) { move(true) }
                 return counts[tiles.size]
             }
             val all = cameras.mapIndexed { i, camera -> pill(name(camera)) { go(i) } }
@@ -694,6 +747,7 @@ class CameraActivity : Activity() {
         const val NAME = 24
         private const val SHOW_MS = 5_000L
         private val NEXT = Any()
+        private const val MOVING = 0xFFFFC107.toInt()
         private const val VIEW = "view"
         private const val BUTTONS = "buttons"
         private const val SETUP = "setup"

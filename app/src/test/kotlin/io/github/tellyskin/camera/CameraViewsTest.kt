@@ -311,6 +311,43 @@ class CameraViewsTest {
         }
     }
 
+    /** The numbers of the pictures, by their places on the screen. */
+    private fun CameraActivity.places(): List<String> {
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        return window.decorView.all().filter { it.javaClass.simpleName == "Tile" }.sortedWith(compareBy({ it.top }, { it.left })).map { it.contentDescription.toString().substringAfter(' ') }
+    }
+    private fun CameraActivity.move() {
+        press(KeyEvent.KEYCODE_MENU)
+        window.decorView.all().first { it.isShown && it.contentDescription == "Move this camera" }.performClick()
+    }
+
+    @Test fun `a camera moves to another place, keeps playing, and stays there`() {
+        val screen = open(1, 2, 3, 4).get()
+        val videos = screen.window.decorView.all().filterIsInstance<SurfaceView>()
+        assertEquals(listOf("1", "2", "3", "4"), screen.places())
+        screen.move()
+        assertTrue(screen.says("OK when done"))
+        screen.press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(listOf("2", "4", "3", "1"), screen.places())
+        assertEquals("a stream was started again", videos, screen.window.decorView.all().filterIsInstance<SurfaceView>())
+        screen.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(!screen.says("OK when done") && screen.pictures() == 4)
+        assertEquals(listOf(2, 4, 3, 1), multiCam(app))
+        // The arrows choose again, starting from the moved one.
+        screen.press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(screen.pictures() == 1 && screen.says("Camera 3"))
+        screen.press(KeyEvent.KEYCODE_BACK)
+        assertEquals(listOf("2", "4", "3", "1"), screen.places())
+    }
+
+    @Test fun `Back ends moving but not MultiCam, and the edge changes nothing`() {
+        val screen = open(1, 2).get()
+        screen.move()
+        screen.press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK)
+        assertTrue(!screen.isFinishing && screen.pictures() == 2 && !screen.says("OK when done"))
+        assertEquals(listOf("1", "2"), screen.places())
+    }
+
     @Test fun `leaving MultiCam with its choices open does not keep them for a single camera`() {
         val screen = open(1, 2).get()
         screen.press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CHANNEL_DOWN)

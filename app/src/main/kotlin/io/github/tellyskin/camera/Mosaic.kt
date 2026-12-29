@@ -40,10 +40,13 @@ fun neighbour(all: List<Place>, from: Int, x: Int, y: Int): Int? {
     }.minByOrNull { i -> all[i].let { if (x != 0) abs(it.x - me.x) * 10 + abs(it.y - me.y) else abs(it.y - me.y) * 10 + abs(it.x - me.x) } }
 }
 
-/** Lays out its pictures by [places]. */
+/** Lays out its pictures by [places], in their [order]. Another order only moves them, so their videos go on. */
 class Mosaic(context: Context) : ViewGroup(context) {
-    private fun each(width: Int, height: Int, run: (View, Int, Int, Int, Int) -> Unit) = places(childCount.coerceAtLeast(1)).take(childCount).forEachIndexed { i, p ->
-        run(getChildAt(i), (p.left * width).toInt(), (p.top * height).toInt(), (p.right * width).toInt(), (p.bottom * height).toInt())
+    var order = emptyList<View>()
+        set(value) { field = value; requestLayout() }
+
+    private fun each(width: Int, height: Int, run: (View, Int, Int, Int, Int) -> Unit) = places(order.size.coerceAtLeast(1)).zip(order).forEach { (p, view) ->
+        run(view, (p.left * width).toInt(), (p.top * height).toInt(), (p.right * width).toInt(), (p.bottom * height).toInt())
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {

@@ -187,6 +187,8 @@
     <string name="multicam_how">Arrows choose the camera you hear. OK opens it. Channel + and \u2212 go to the next one.</string>
     <string name="multicam_count">%1$d cameras at once</string>
     <string name="multicam_choose">Choose cameras</string>
+    <string name="multicam_move">Move this camera</string>
+    <string name="multicam_moving">Arrows move it. OK when done.</string>
     <string name="multicam_note">Choose two to %1$d cameras. They appear in the order in which you choose them. With six, the first one is large.</string>
     <string name="use_cameras">Use these cameras</string>
     <string name="choose_two">Choose at least two</string>
