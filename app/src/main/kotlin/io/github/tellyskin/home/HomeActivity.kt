@@ -317,6 +317,8 @@ class HomeActivity : Activity() {
             if (overlays.isEmpty()) it.focusSelected() else listOfNotNull(it, bar).forEach { v -> v.hideFromFocus() }
         }
         old?.let(root::removeView)
+        // The theme covers it from now on, and a slow TV would still paint it for every frame.
+        window.setBackgroundDrawable(null)
         refreshSettings()
     }
 

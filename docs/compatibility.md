@@ -3,7 +3,7 @@
 | Device | Android | Home button | Changed buttons | Themes | Tested version |
 |---|---|---|---|---|---|
 | TCL Smart TV Pro (Google TV), 2.4 GB | 12 | Yes, with the button service. Google's home shows first after a restart | Yes | Yes | 0.1 |
-| Amazon Fire TV Stick 4K, 2nd generation (AFTKM), Fire OS 8.1, 1.7 GB | 11 | Yes, with the button service, also after a restart | Not tried | Yes, five of ten are slower | 0.1.0 |
+| Amazon Fire TV Stick 4K, 2nd generation (AFTKM), Fire OS 8.1, 1.7 GB | 11 | Yes, with the button service, also after a restart | Not tried | Yes, all ten are smooth | 0.1.0 |
 | Android emulator, 1080p | 15 | Yes, also after a restart | Yes | Yes | 0.1.0 |
 
 Something else? Please [tell us how it went](https://github.com/varunlakshmaiah/TellySkin/issues/new/choose).
@@ -41,7 +41,7 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
   `adb shell settings put secure enabled_accessibility_services io.github.tellyskin/io.github.tellyskin.remote.ButtonService`
   `adb shell settings put secure accessibility_enabled 1`
 - Amazon's Settings opens from TellySkin. Another app that asks for the main Settings screen may land on TellySkin instead.
-- Eclipse, Ribbons, Stage, Black silk and City Rain often draw at half speed there. The other five are smooth.
+- Its graphics chip is weak. All ten themes move without late frames, apart from a single one in Black silk (measured on 29 December 2026). A theme of your own stays smooth when it has at most one large light and one or two pictures that cover the screen.
 
 ## Not tested yet
 
