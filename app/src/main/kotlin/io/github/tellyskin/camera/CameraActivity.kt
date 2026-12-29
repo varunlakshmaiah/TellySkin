@@ -24,7 +24,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -191,10 +190,13 @@ class CameraActivity : Activity() {
 
     // --- MultiCam
 
-    /** Marks a picture. */
+    /** Marks a picture, which is then the one that is heard. */
     private fun choose(index: Int) {
         chosen = index
-        tiles.forEachIndexed { i, tile -> tile.mark(tiles.size > 1 && i == index) }
+        if (tiles.size < 2) return
+        // First the old one lets go of the sound.
+        tiles.forEachIndexed { i, tile -> if (i != index) tile.mark(false) }
+        tiles[index].mark(true)
     }
 
     private fun openChosen() {
@@ -238,7 +240,7 @@ class CameraActivity : Activity() {
 
     private fun later(kind: Any, ms: Long, run: () -> Unit) = main.postAtTime(run, kind, SystemClock.uptimeMillis() + ms)
 
-    /** The picture of one camera. A [small] one shares the screen: it has its own label, no sound, and a lighter stream. */
+    /** The picture of one camera. A [small] one shares the screen: it has its own label, a lighter stream, and sound only while it is chosen. */
     private inner class Tile(val nvr: Nvr, val camera: Camera, val small: Boolean) : FrameLayout(this@CameraActivity) {
         private val video = SurfaceView(context)
         private val label = TextView(context).apply {
@@ -270,7 +272,10 @@ class CameraActivity : Activity() {
             if (small) state(R.string.connecting)
         }
 
+        /** Shows and lets hear that this picture is the chosen one. */
         fun mark(on: Boolean) {
+            heard = on
+            player?.listen(on)
             frame.visibility = if (on) View.VISIBLE else View.GONE
             if (on) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
         }
@@ -297,12 +302,20 @@ class CameraActivity : Activity() {
             video.keepScreenOn = false
         }
 
+        /** Every picture has its sound ready, but only one is heard. Turning the sound itself on and off would restart the stream. */
+        private var heard = !small
+
+        private fun ExoPlayer.listen(on: Boolean) {
+            volume = if (on) 1f else 0f
+            // Only the one that is heard asks for the sound, or the others would pause it.
+            setAudioAttributes(AudioAttributes.DEFAULT, on)
+        }
+
         private fun play() {
             player = ExoPlayer.Builder(context)
                 .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(500, 1_500, 250, 500).build())
-                .setAudioAttributes(AudioAttributes.DEFAULT, !small)
                 .build().apply {
-                    trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, small).build()
+                    listen(heard)
                     setVideoSurfaceView(video)
                     addListener(Watcher(this))
                     // Over TCP, because lost packets on Wi-Fi would break the picture.

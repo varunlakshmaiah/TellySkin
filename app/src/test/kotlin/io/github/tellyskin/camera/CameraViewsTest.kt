@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import androidx.media3.common.C
 import io.github.tellyskin.remote.Button
 import io.github.tellyskin.remote.ButtonId
 import io.github.tellyskin.remote.ButtonMap
@@ -274,6 +275,24 @@ class CameraViewsTest {
         assertTrue(screen.pictures() == 1 && screen.says("Camera 3"))
         @Suppress("DEPRECATION") run { screen.onBackPressed(); screen.onBackPressed() }
         assertTrue(screen.isFinishing)
+    }
+
+    /** How loud each picture is, in their order. Null while it has no player. */
+    private fun CameraActivity.sound() = window.decorView.all().filter { it.javaClass.simpleName == "Tile" }.map { tile ->
+        (tile.javaClass.getDeclaredField("player").apply { isAccessible = true }.get(tile) as androidx.media3.common.Player?)?.run { if (C.TRACK_TYPE_AUDIO in trackSelectionParameters.disabledTrackTypes) 0f else volume }
+    }
+
+    @Test fun `in MultiCam, only the chosen picture is heard`() {
+        works = setOf("/1/avm")
+        val screen = open(1, 2, 3).get()
+        fun hears(vararg all: Float) = wait("${screen.sound()}") { screen.sound() == all.toList() }
+        hears(1f, 0f, 0f)
+        screen.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        hears(0f, 1f, 0f)
+        screen.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        hears(1f)
+        @Suppress("DEPRECATION") screen.onBackPressed()
+        hears(0f, 1f, 0f)
     }
 
     @Test fun `Up from the top row, or Menu, offers how many pictures to show, and that is remembered`() {
