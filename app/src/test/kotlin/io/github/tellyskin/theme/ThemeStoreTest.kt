@@ -20,6 +20,8 @@ class ThemeStoreTest {
     private val library = File("../themes")
     private val names = listOf("Abyss", "Black silk", "City Rain", "Deep Field", "Dot Matrix", "Eclipse", "High Ridge", "Peacock", "Ribbons", "Stage")
     private var chosen: String? = null
+    private val papers = mutableMapOf<String, String?>()
+    private fun make(size: () -> Size?) = ThemeStore(temp.root, { chosen }, { chosen = it }, { papers[it] }, { id, key -> papers[id] = key }) { size() }
     /** Packed as the build does it. */
     private fun packed(id: String): File = temp.newFile().apply {
         val folder = File(library, id.substringAfterLast('.'))
@@ -27,7 +29,7 @@ class ThemeStoreTest {
             folder.walk().filter { it.isFile && it.name != "README.md" }.forEach { zip.putNextEntry(ZipEntry(it.relativeTo(folder).path)); zip.write(it.readBytes()); zip.closeEntry() }
         }
     }
-    private fun store(build: String = "1") = ThemeStore(temp.root, { chosen }, { chosen = it }) { Size(960, 540) }
+    private fun store(build: String = "1") = make { Size(960, 540) }
         .apply { addBuiltIn(build, ThemeStore.BUILT_IN.map { id -> { packed(id).inputStream() } }) }
 
     private fun addMidnight() = File(temp.root, "io.github.asha.midnight").apply { mkdir(); File(this, "theme.json").writeText(example) }
@@ -95,7 +97,7 @@ class ThemeStoreTest {
         }
     }
 
-    private fun small() = ThemeStore(temp.root, { chosen }, { chosen = it }) { Size(100, 100) }
+    private fun small() = make { Size(100, 100) }
 
     @Test fun `a checked theme is added only after yes`() {
         val store = small()
@@ -119,4 +121,86 @@ class ThemeStoreTest {
         File(temp.root, ".new-1").mkdir()
         assertEquals(names.size, store().all().size)
     }
+
+    // --- wallpapers
+
+    private val midnight = "io.github.asha.midnight"
+    private fun withWallpapers() = small().apply {
+        addMidnight().resolve("theme.json").writeText(example.replace("\"layers\":", "\"wallpapers\": [{ \"name\": \"Day\", \"src\": \"images/day.webp\" }], \"layers\":"))
+        choose(midnight)
+    }
+    private fun photo(text: String = "photo") = temp.newFile().apply { writeText(text) }
+    private fun ThemeStore.shown() = (current().layers.first { it is Layer.Image } as Layer.Image).src
+
+    @Test fun `offers the theme's own look, then its wallpapers, then mine`() {
+        val store = withWallpapers()
+        val mine = store.addWallpaper(midnight, photo())
+        assertEquals(listOf(null to null, "images/day.webp" to "Day", mine to null), store.wallpapers(midnight).map { it.key to it.name })
+        assertEquals(listOf(false, false, true), store.wallpapers(midnight).map { it.mine })
+    }
+
+    @Test fun `each theme remembers its own wallpaper`() {
+        val store = withWallpapers()
+        store.chooseWallpaper(midnight, "images/day.webp")
+        assertEquals("images/day.webp", store.wallpaper(midnight))
+        assertEquals("images/day.webp", store.shown())
+        assertEquals("images/day.webp", small().shown())
+        store.chooseWallpaper(midnight, null)
+        assertEquals("images/back.webp", store.shown())
+    }
+
+    @Test fun `my photo is copied, and stays when the app brings a new version of the theme`() {
+        val store = store("1")
+        val deep = "io.github.tellyskin.deep-field"
+        store.choose(deep)
+        store.chooseWallpaper(deep, store.addWallpaper(deep, photo()))
+        assertEquals("photo", File(store("2").shown()).readText())
+        assertEquals("not on the list of themes", names, store("2").all().map { it.name })
+    }
+
+    @Test fun `removing my photo brings the theme's own look back`() {
+        val store = withWallpapers()
+        val mine = store.addWallpaper(midnight, photo())
+        store.chooseWallpaper(midnight, mine)
+        store.removeWallpaper(midnight, mine)
+        assertEquals(null, store.wallpaper(midnight))
+        assertEquals("images/back.webp", store.shown())
+        assertEquals(2, store.wallpapers(midnight).size)
+    }
+
+    @Test fun `only my own photos can be removed`() {
+        val store = withWallpapers()
+        temp.newFile("keep.txt")
+        for (key in listOf("images/day.webp", "own/../../../keep.txt", "own/", "")) store.removeWallpaper(midnight, key)
+        assertTrue(File(temp.root, "keep.txt").exists())
+        assertEquals(2, store.wallpapers(midnight).size)
+    }
+
+    @Test fun `a wallpaper that is gone after an update gives the theme's own look`() {
+        val store = withWallpapers()
+        store.chooseWallpaper(midnight, "images/day.webp")
+        addMidnight()
+        assertEquals(null, store.wallpaper(midnight))
+        assertEquals("images/back.webp", store.shown())
+    }
+
+    @Test fun `removing a theme removes its photos and its choice`() {
+        val store = withWallpapers()
+        store.chooseWallpaper(midnight, store.addWallpaper(midnight, photo()))
+        store.remove(midnight)
+        assertTrue(temp.root.walk().none { it.name.endsWith(".jpg") })
+        addMidnight()
+        assertEquals("images/back.webp", store.shown())
+    }
+
+    @Test fun `refuses what is not a picture or is too large, and keeps nothing`() {
+        withWallpapers()
+        fun refused(size: Size?) = assertThrows(ThemeError::class.java) { make { size }.addWallpaper(midnight, photo()) }.message
+        assertEquals("This is not a picture the app can read", refused(null))
+        assertEquals("This picture is too large: 4000x3000, limit 1920x1080", refused(Size(4000, 3000)))
+        assertEquals(2, small().wallpapers(midnight).size)
+    }
+
+    @Test fun `the wall of lamps has no room for a wallpaper`() =
+        assertEquals(emptyList<Any>(), store().wallpapers("io.github.tellyskin.dot-matrix"))
 }

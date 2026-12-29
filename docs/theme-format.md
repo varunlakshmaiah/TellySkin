@@ -38,10 +38,28 @@ A theme holds **no program code, no web links and no list of apps**. The launche
 - **Layers:** drawn from first to last. This is how a clock sits behind a hero, or a hero stands in front of the apps.
 - **depth:** how far a picture shifts as the selection moves. 0 stays still; opposite signs give the 3D effect. From -20 to 20.
 
+### Wallpapers
+A theme can bring several wallpapers. People switch between them in Settings > Wallpaper, and each theme remembers the choice:
+
+```
+"wallpapers": [
+  { "name": "Night", "src": "images/back.webp" },
+  { "name": "Dawn", "src": "images/dawn.webp" }
+]
+```
+
+- **What changes:** the wallpaper fills the screen behind everything and takes the place of all `image` layers. Clock, shades, lights and apps stay.
+- **To keep some pictures,** put `"wallpaper": true` on the `image` layers that belong to the wallpaper. The new one gets the place, size and movement of the first marked layer, the other marked ones go away, and unmarked ones stay.
+- **The first look** is the theme as `layers` draws it. List its picture too, to give it a name; otherwise it is called "The theme's own picture".
+- **How many:** as many as fit in the limits below, about 30 at 300 KB each. Only the one in use is in memory.
+- **Colours** are the same for every wallpaper, so choose pictures that suit the theme's text, or put a `shade` over them.
+
+People can also add their own photos to any theme except the `dots` layout. The launcher darkens those a little, so that names stay readable. They stay on the TV and never become part of the theme.
+
 ### Layer types
 | Type | Draws | Settings |
 |---|---|---|
-| `image` | A picture | `src`, `depth`, `box`, `tint` (a colour, `app` for the selected app's colour, or `app2` for a second colour that goes with it), `sweep` (a light follows the selection over it). With each app it can also move up or down (`depthY`), turn (`spin`, in degrees, around `pivot`) and stretch every other time (`stretch`, up to 0.3); `time` is how long that takes, in thousandths of a second |
+| `image` | A picture | `src`, `depth`, `box`, `tint` (a colour, `app` for the selected app's colour, or `app2` for a second colour that goes with it), `sweep` (a light follows the selection over it). With each app it can also move up or down (`depthY`), turn (`spin`, in degrees, around `pivot`) and stretch every other time (`stretch`, up to 0.3); `wallpaper` marks it as part of the wallpaper; `time` is how long that takes, in thousandths of a second |
 | `glow` | A soft oval light in the selected app's colour | `box`, `strength` (0 to 1), `follow` (it moves along with the selection), `color` (a fixed colour instead) |
 | `name` | The selected app's name | `box`, `size`, `align` (`left`, `center`, `right`), `color` |
 | `app` | The selected app's own picture | `box`, `corner` |
@@ -83,7 +101,7 @@ Inputs, Settings, the app drawer and the hold-OK menu are drawn by the launcher 
 | File size | 12 MB | Quick to send and store |
 | Unpacked size | 24 MB, 40 files | Stops harmful zip files |
 | Pictures | WebP, PNG or JPEG, up to 1920x1080 | One full-screen picture uses about 8 MB of memory |
-| All pictures loaded together | 24 MB of memory | About three full screens |
+| Pictures loaded together, with any one wallpaper | 24 MB of memory | About three full screens |
 | Particles | 24 | Keeps slow TVs smooth |
 
 The launcher checks these before it installs a theme. It reads picture sizes before opening pictures, refuses file paths that point outside the theme, and ignores settings it does not know. A theme that fails is refused with a plain reason, such as "back.webp is too large: 3840x2160, limit 1920x1080".

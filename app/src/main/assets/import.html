@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-kind="theme">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TellySkin: add a theme</title>
+<title>TellySkin</title>
 <style>
   body { margin: 0 auto; max-width: 26rem; padding: 2rem 1.25rem; background: #0a0a0c; color: #f6f3ee; font: 1.125rem/1.5 system-ui, sans-serif; }
   h1 { font-size: 1.75rem; margin: 0 0 1.5rem; }
@@ -11,23 +11,38 @@
   #code { font-size: 1.5rem; letter-spacing: .3em; }
   button { width: 100%; padding: 1rem; border: 0; border-radius: .75rem; background: #f0bf5a; color: #0a0a0c; font: inherit; font-weight: 700; }
   button:disabled { opacity: .5; }
+  [data-kind=theme] .picture, [data-kind=picture] .theme { display: none; }
   :focus-visible { outline: 3px solid #f6f3ee; outline-offset: 3px; }
 </style>
-<h1>Add a theme to your TV</h1>
+<h1><span class="theme">Add a theme to your TV</span><span class="picture">Add a wallpaper to your TV</span></h1>
 <form>
   <label>Code on your TV
     <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required></label>
-  <label>Theme file, ending in .tvtheme
+  <label><span class="theme">Theme file, ending in .tvtheme</span><span class="picture">A photo or picture. Wide ones fit best</span>
     <input id="file" type="file" required></label>
   <button>Send to TV</button>
 </form>
 <p id="message" role="status"></p>
 <script>
   const el = id => document.getElementById(id), button = document.querySelector('button');
+  const picture = document.documentElement.dataset.kind == 'picture';
+  // Named types make an iPhone turn its own format into JPEG.
+  if (picture) el('file').accept = 'image/jpeg,image/png,image/webp';
   el('code').value = /^#\d{6}$/.test(location.hash) ? location.hash.slice(1) : '';
+  // Cuts the middle out in the shape of a TV, never larger than the screen. This also turns photos upright.
+  const fit = async file => {
+    const image = await createImageBitmap(file), by = Math.max(1920 / image.width, 1080 / image.height);
+    const w = 1920 / by, h = 1080 / by, canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * Math.min(1, by));
+    canvas.height = Math.round(h * Math.min(1, by));
+    canvas.getContext('2d').drawImage(image, (image.width - w) / 2, (image.height - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
+    return new Promise((done, failed) => canvas.toBlob(blob => blob ? done(blob) : failed(), 'image/jpeg', .9));
+  };
   document.querySelector('form').onsubmit = async event => {
     event.preventDefault();
-    const file = el('file').files[0], say = text => el('message').textContent = text;
+    let file = el('file').files[0];
+    const say = text => el('message').textContent = text;
+    if (picture) try { file = await fit(file); } catch { return say('Your phone cannot open this picture. Try a JPEG or PNG.'); }
     if (file.size > 12 * 1024 * 1024) return say('This file is too large, limit 12 MB');
     const post = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Code': el('code').value }, body });
     button.disabled = true;
@@ -38,7 +53,7 @@
       say(await answer.text());
       button.disabled = answer.ok;
     } catch {
-      say('The TV did not answer. Check that “Add a theme” is open on the TV, and that both use the same Wi-Fi.');
+      say('The TV did not answer. Check that this page is still open on the TV, and that both use the same Wi-Fi.');
       button.disabled = false;
     }
   };

@@ -34,6 +34,11 @@ class ThemesTest(unittest.TestCase):
         self.says("images/peacock_fan.webp is missing")
         self.says("images/other.webp is not used")
 
+    def test_wallpapers_count_as_used(self):
+        shutil.copy(self.theme / "images/peacock_fan.webp", self.theme / "images/day.webp")
+        self.change(wallpapers=[{"name": "Day", "src": "images/day.webp"}, {"name": "Night", "src": "images/night.webp"}])
+        self.assertEqual(["images/night.webp is missing"], themes.problems(self.theme))
+
     def test_no_other_files(self):
         (self.theme / "run.sh").write_text("x")
         self.says("run.sh is not used")

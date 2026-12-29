@@ -53,6 +53,7 @@ import io.github.tellyskin.theme.Motion
 import io.github.tellyskin.theme.ThemeSpec
 import io.github.tellyskin.theme.ThemeStore
 import io.github.tellyskin.theme.ThemeView
+import io.github.tellyskin.theme.WallpaperChoice
 import io.github.tellyskin.tv.Kind
 import io.github.tellyskin.tv.TvScreens
 import java.io.File
@@ -321,8 +322,8 @@ class HomeActivity : Activity() {
 
     // --- trying a theme
 
-    /** The folder of the theme that is drawn now without being chosen, and the panel it belongs to. */
-    private var tried: File? = null
+    /** The look that is drawn now without being chosen, and the panel it belongs to. */
+    private var tried: Pair<File, Set<String>>? = null
     private var trying: View? = null
     private var next: Runnable? = null
     /** The last [drawing] that belongs to a theme being tried. */
@@ -337,7 +338,8 @@ class HomeActivity : Activity() {
 
     private fun showTried(spec: ThemeSpec, folder: File) {
         if (trying == null) return
-        if (folder == (tried ?: themes.folder(theme))) {
+        val look = folder to spec.pictures
+        if (look == (tried ?: (themes.folder(theme) to theme.pictures))) {
             // Back on the theme that is drawn: one that is still being opened must not come after it.
             if (opening == drawing) drawing++
             return
@@ -351,7 +353,7 @@ class HomeActivity : Activity() {
                 if (images == null) return@post message(R.string.cannot_preview)
                 val before = pictures
                 pictures = images
-                tried = folder
+                tried = look
                 drawBar(spec)
                 draw(spec)
                 view?.rest(false)
@@ -387,6 +389,25 @@ class HomeActivity : Activity() {
             }
         }, getString(R.string.choose_theme_note), all.indexOfFirst { it.id == at.id }, ::back)
     }
+
+    /** Shows each wallpaper of the theme in use on the whole screen, starting with the one called [at]. */
+    fun chooseWallpaper(at: String?) {
+        val all = themes.wallpapers(theme.id)
+        val start = all.indexOfFirst { it.key == at }
+        val used = themes.wallpaper(theme.id)
+        fun back() { pop(); settings(Part.WALLPAPER, start) }
+        tryPanel(getString(R.string.choose_wallpaper), all.mapIndexed { i, choice ->
+            Row(wallpaperName(all, i), if (choice.key == used) getString(R.string.in_use) else null, on = choice.key == used, focus = { tryTheme(choice.look, themes.folder(theme)) }) {
+                if (choice.key == used) back() else {
+                    themes.chooseWallpaper(theme.id, choice.key)
+                    useTried(theme.id)
+                }
+            }
+        }, getString(R.string.choose_wallpaper_note), start, ::back)
+    }
+
+    private fun wallpaperName(all: List<WallpaperChoice>, i: Int) =
+        all[i].name ?: if (all[i].mine) getString(R.string.my_picture, all.take(i + 1).count { it.mine }) else getString(R.string.own_wallpaper)
 
     // --- screens on top of the home screen
 
@@ -498,7 +519,7 @@ class HomeActivity : Activity() {
     )
 
     /** The parts of Settings, in the order they are shown. */
-    enum class Part { HOME, THEMES, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV }
+    enum class Part { HOME, THEMES, WALLPAPER, FONT, SHORTCUTS, SHOWS, CAMERAS, SAVER, REMOTE, TV }
 
     fun settings(part: Part = Part.HOME, row: Int = -1) {
         push(ControlView(this, theme.colors, Part.entries.map(::section), part.ordinal, row, motion() != Motion.STILL))
@@ -512,6 +533,7 @@ class HomeActivity : Activity() {
     private fun section(part: Part) = when (part) {
         Part.HOME -> Section(getString(R.string.home_screen), R.drawable.ic_home, ::homeNote, ::homeRows)
         Part.THEMES -> Section(getString(R.string.theme), R.drawable.ic_theme, { getString(R.string.themes_note) }, ::themeRows)
+        Part.WALLPAPER -> Section(getString(R.string.wallpaper), R.drawable.ic_wallpaper, { getString(R.string.wallpaper_note, theme.name) }, ::wallpaperRows)
         Part.FONT -> Section(getString(R.string.font), R.drawable.ic_font, { if (fonts.everywhere) getString(R.string.font_note_everywhere) else getString(R.string.font_note, theme.name) }, ::fontRows)
         Part.SHORTCUTS -> Section(getString(R.string.shortcuts), R.drawable.ic_apps, { getString(R.string.shortcuts_note) }) {
             shown.mapNotNull { id -> apps.find { it.id == id } }.map { item -> Row(item.label) { shortcutMenu(item) } }
@@ -703,6 +725,29 @@ class HomeActivity : Activity() {
         val about = if (used) getString(R.string.in_use) else choice.author
         Row(choice.name, if (mine) getString(R.string.hold_to_remove, about) else about, hold = { removeTheme(choice) }.takeIf { mine }, on = used) { chooseTheme(choice) }
     } + row(R.string.add_theme, R.string.add_theme_hint) { importer.open() }
+
+    private fun wallpaperRows(): List<Row> {
+        val all = themes.wallpapers(theme.id)
+        if (all.isEmpty()) return listOf(row(R.string.no_wallpaper, R.string.no_wallpaper_hint, enabled = false) {})
+        val used = themes.wallpaper(theme.id)
+        return all.mapIndexed { i, choice ->
+            val about = if (choice.key == used) getString(R.string.in_use) else getString(if (choice.mine) R.string.from_you else R.string.from_theme)
+            Row(wallpaperName(all, i), if (choice.mine) getString(R.string.hold_to_remove, about) else about,
+                hold = { removeWallpaper(choice.key!!, wallpaperName(all, i)) }.takeIf { choice.mine }, on = choice.key == used) { chooseWallpaper(choice.key) }
+        } + row(R.string.add_wallpaper, R.string.add_wallpaper_hint) { importer.openForPicture(theme.id) }
+    }
+
+    private fun removeWallpaper(key: String, name: String) {
+        panel(getString(R.string.remove_theme, name), listOf(
+            row(R.string.keep_theme) { pop() },
+            row(R.string.yes_remove) {
+                val used = themes.wallpaper(theme.id) == key
+                themes.removeWallpaper(theme.id, key)
+                pop()
+                if (used) load()
+            },
+        ))
+    }
 
     private fun fontRows() = (listOf(null) + ThemeSpec.FONTS).map { font ->
         val (label, hint) = FONT_NAMES.getValue(font ?: theme.font)

@@ -609,7 +609,8 @@ class ThemeView(
             // Hardware pictures live only in graphics memory, not twice.
             val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
             return theme.pictures.mapNotNull { src ->
-                BitmapFactory.decodeFile(File(folder, src).path, options)?.let { src to it }
+                // A photo added on this TV has its whole path.
+                BitmapFactory.decodeFile(folder.resolve(src).path, options)?.let { src to it }
             }.toMap()
         }
     }

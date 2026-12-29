@@ -42,6 +42,7 @@ What we hold on to:
 | **Remap the remote** | Press a button and choose what it does: open an app, inputs, all apps, or a camera |
 | **Security cameras** | Live pictures from TP-Link VIGI and Tapo, and from other brands that speak ONVIF. Add several recorders and cameras, give each camera a name, see up to six at once with MultiCam, and choose what the Cameras icon opens. Cameras that work only through their maker's cloud cannot be added |
 | **Fourteen fonts** | Any font with any theme |
+| **Wallpapers** | Themes can bring several, and you can add your own photos to almost any theme |
 | **Screensaver** | Your theme, dark and calm, with a clock that moves to protect the screen |
 | **Shows from your apps** | Optional rows of films and shows, chosen by your own apps |
 | **Switch back any time** | One setting returns to the TV's own home screen |
