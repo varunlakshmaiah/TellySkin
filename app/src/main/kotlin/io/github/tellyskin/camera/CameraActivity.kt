@@ -236,7 +236,7 @@ class CameraActivity : Activity() {
                     setVideoSurfaceView(video)
                     addListener(Watcher(this))
                     // Over TCP, because lost packets on Wi-Fi would break the picture.
-                    setMediaSource(RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(MediaItem.fromUri(nvr.url(path))))
+                    setMediaSource(RtspMediaSource.Factory().setForceUseRtpTcp(true).setSocketFactory(RepairingSockets).createMediaSource(MediaItem.fromUri(nvr.url(path))))
                     playWhenReady = true
                     prepare()
                 }
@@ -266,8 +266,7 @@ class CameraActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // Only the kind of error: its text can hold the address with the login.
-                Log.w("TellySkin", "Camera stream stopped: ${error.errorCodeName}")
+                Log.w("TellySkin", "Camera ${camera.number} stopped: ${reasons(error)}")
                 if (from === player) retry()
             }
 
