@@ -265,7 +265,7 @@ class HomeActivity : Activity() {
             var spec = ThemeSpec.PLAIN
             var images = emptyMap<String, Bitmap>()
             if (!safeStart.shouldUsePlain()) try {
-                themes.addBuiltIn(assets.list("themes")!!.map { { assets.open("themes/$it") } })
+                themes.addBuiltIn("${packageManager.getPackageInfo(packageName, 0).lastUpdateTime}", assets.list("themes")!!.map { { assets.open("themes/$it") } })
                 val chosen = themes.current()
                 images = ThemeView.loadPictures(chosen, themes.folder(chosen))
                 spec = chosen

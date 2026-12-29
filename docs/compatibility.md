@@ -15,7 +15,7 @@ Measured on the TCL on 29 December 2026 with a debug build, moving one app at a 
 |---|---|---|
 | Stage | 90 MB | 0 of 144 |
 | Aurora, Black silk, Starlight | 91 MB | 0 of 358 |
-| Dot Matrix, Silk | 92 MB | 0 of 332 |
+| Dot Matrix, Ribbons (then called Silk) | 92 MB | 0 of 332 |
 | City Rain | 93 MB | 0 of 171 |
 | Deep Field, High Ridge | 97 MB | 0 of 184 |
 | Eclipse | 99 MB | 0 of 178 |

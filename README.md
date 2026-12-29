@@ -36,7 +36,7 @@ What we hold on to:
 
 | | |
 |---|---|
-| **Themes** | Two built in, [eleven more here](themes/README.md). See each one full screen with your own apps before you choose |
+| **Themes** | Ten built in, [three more here](themes/README.md). See each one full screen with your own apps before you choose |
 | **Any app works** | Apps without TV artwork get a tile in their own colour. Nothing to configure |
 | **Send a theme from your phone** | Scan a QR code on the TV. It works on your own Wi-Fi, with no cloud |
 | **Remap the remote** | Press a button and choose what it does: open an app, inputs, all apps, or a camera |
@@ -54,7 +54,7 @@ What we hold on to:
 
 ### Light on your TV
 
-Measured on a TCL Google TV with 2.4 GB of memory: 90 to 130 MB on the home screen depending on the theme, no late frames when moving between apps, and about 4 MB to install. Theme pictures leave memory when another app opens. [All measurements](docs/compatibility.md).
+Measured on a TCL Google TV with 2.4 GB of memory: 90 to 130 MB on the home screen depending on the theme, no late frames when moving between apps, and about 7 MB to install. Theme pictures leave memory when another app opens. [All measurements](docs/compatibility.md).
 
 ## Install
 
@@ -98,7 +98,7 @@ python3 tools/themes.py pack           # dist/*.tvtheme
 | Folder | What is in it |
 |---|---|
 | [`app/`](app) | The Android TV app, in Kotlin with Android's own views |
-| [`themes/`](themes) | The theme library. These are not part of the app |
+| [`themes/`](themes) | The theme library. Ten of them come with the app |
 | [`tools/`](tools) | Checks and packs themes |
 | [`docs/`](docs) | [Theme format](docs/theme-format.md), [compatibility](docs/compatibility.md), [screensaver](docs/screensaver.md) |
 

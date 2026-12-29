@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "io.github.tellyskin.black-silk",
+  "name": "Black silk",
+  "author": "TellySkin",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "colors": {
+    "text": "#F6F3EE",
+    "accent": "#FFFFFF",
+    "onAccent": "#0A0A0C",
+    "panel": "#050609"
+  },
+  "font": "clean",
+  "layers": [
+    {
+      "type": "image",
+      "src": "images/under.webp",
+      "depth": 6,
+      "tint": "app"
+    },
+    {
+      "type": "image",
+      "src": "images/over.webp",
+      "depth": -6,
+      "tint": "app2"
+    },
+    {
+      "type": "clock",
+      "at": [
+        96,
+        52
+      ],
+      "size": 120,
+      "date": true
+    },
+    {
+      "type": "apps",
+      "layout": "title",
+      "box": [
+        96,
+        500,
+        1728,
+        478
+      ],
+      "show": "name",
+      "size": 200
+    }
+  ]
+}

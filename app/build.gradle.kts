@@ -1,3 +1,6 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
 plugins { id("com.android.application") }
 
 android {
@@ -25,6 +28,35 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+/** Packs the themes that come with the app out of the theme library, so each exists only once. */
+abstract class PackThemes : DefaultTask() {
+    @get:Input abstract val names: ListProperty<String>
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val library: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun pack() {
+        val into = assets.get().asFile.resolve("themes")
+        into.deleteRecursively()
+        into.mkdirs()
+        for (name in names.get()) ZipOutputStream(into.resolve("$name.tvtheme").outputStream()).use { zip ->
+            val folder = library.get().asFile.resolve(name)
+            for (file in folder.walk().filter { it.isFile && it.name != "README.md" && !it.name.startsWith(".") }.sorted()) {
+                // Always the same time, so the same files give the same app.
+                zip.putNextEntry(ZipEntry(file.relativeTo(folder).invariantSeparatorsPath).apply { time = 1767225600000 })
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+}
+
+val packThemes = tasks.register<PackThemes>("packThemes") {
+    // The same as BUILT_IN in ThemeStore.kt.
+    names = listOf("abyss", "black-silk", "city-rain", "deep-field", "dot-matrix", "eclipse", "high-ridge", "peacock", "silk", "stage")
+    library = rootProject.layout.projectDirectory.dir("themes")
+}
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(packThemes, PackThemes::assets) }
 
 // The tests also read these. Without this line Gradle would skip them when only a theme changed.
 tasks.withType<Test>().configureEach { inputs.files(rootProject.fileTree("themes"), rootProject.file("docs/theme-format.md")) }

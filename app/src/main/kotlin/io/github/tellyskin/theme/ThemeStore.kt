@@ -10,10 +10,11 @@ class ThemeStore(
     private val saveChoice: (String) -> Unit,
     private val imageSize: (InputStream) -> Size?,
 ) {
-    /** Unpacks the themes that come with the app, unless they are already here. */
-    fun addBuiltIn(files: List<() -> InputStream>) {
+    /** Unpacks the themes that come with this [build] of the app, unless they are already here. */
+    fun addBuiltIn(build: String, files: List<() -> InputStream>) {
         root.mkdirs()
-        if (BUILT_IN.all { read(File(root, it)) != null }) return
+        val unpacked = File(root, ".built-in")
+        if (unpacked.exists() && unpacked.readText() == build && BUILT_IN.all { read(File(root, it)) != null }) return
         for (open in files) {
             val copy = File.createTempFile("builtin", null)
             try {
@@ -23,6 +24,7 @@ class ThemeStore(
                 copy.delete()
             }
         }
+        unpacked.writeText(build)
     }
 
     /** Checks a file from someone else. It is on the list only after [add]. */
@@ -46,7 +48,7 @@ class ThemeStore(
 
     fun current(): ThemeSpec = all().let { themes ->
         val choice = loadChoice()
-        themes.find { it.id == choice } ?: themes.find { it.id == HORIZON } ?: ThemeSpec.PLAIN
+        themes.find { it.id == choice } ?: themes.find { it.id == DEFAULT } ?: ThemeSpec.PLAIN
     }
 
     fun next(): ThemeSpec = all().let { themes ->
@@ -67,7 +69,8 @@ class ThemeStore(
     }
 
     companion object {
-        const val HORIZON = "io.github.tellyskin.horizon"
-        private val BUILT_IN = setOf(HORIZON, "io.github.tellyskin.black-silk")
+        const val DEFAULT = "io.github.tellyskin.black-silk"
+        /** The same as in app/build.gradle.kts, which packs them. */
+        val BUILT_IN = listOf("abyss", "black-silk", "city-rain", "deep-field", "dot-matrix", "eclipse", "high-ridge", "peacock", "silk", "stage").map { "io.github.tellyskin.$it" }.toSet()
     }
 }
