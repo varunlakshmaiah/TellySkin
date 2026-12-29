@@ -3,7 +3,7 @@
 | Device | Android | Home button | Changed buttons | Themes | Tested version |
 |---|---|---|---|---|---|
 | TCL Smart TV Pro (Google TV), 2.4 GB | 12 | Yes, with the button service. Google's home shows first after a restart | Yes | Yes | 0.1 |
-| Amazon Fire TV Stick 4K, 2nd generation (AFTKM), Fire OS 8.1, 1.7 GB | 11 | Yes, with the button service. Not tried after a restart | Not tried | Yes, five of ten are slower | 0.1.0 |
+| Amazon Fire TV Stick 4K, 2nd generation (AFTKM), Fire OS 8.1, 1.7 GB | 11 | Yes, with the button service, also after a restart | Not tried | Yes, five of ten are slower | 0.1.0 |
 | Android emulator, 1080p | 15 | Yes, also after a restart | Yes | Yes | 0.1.0 |
 
 Something else? Please [tell us how it went](https://github.com/varunlakshmaiah/TellySkin/issues/new/choose).
@@ -35,7 +35,7 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
 
 - Newer sticks with Vega OS cannot run Android apps, so TellySkin does not work on them.
 - Fire OS opens Amazon's home screen before any app sees the Home button. The button service notices that and brings TellySkin forward, about 0.1 to 0.4 seconds later.
-- After a restart Amazon's home screen opens before the button service is ready. TellySkin is meant to come forward once the service starts; this has not been tried on a stick yet.
+- After a restart Amazon's home screen opens before the button service is ready. TellySkin comes forward once the service starts, about 2 seconds later.
 - Pressing Home while Amazon's home screen is already open stays there. Open any app and press Home, or open TellySkin from the list of apps.
 - Fire OS has no screen to turn the button service on. Use a computer. This replaces any other accessibility service that is on:
   `adb shell settings put secure enabled_accessibility_services io.github.tellyskin/io.github.tellyskin.remote.ButtonService`
