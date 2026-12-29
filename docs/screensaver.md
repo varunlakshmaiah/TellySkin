@@ -2,7 +2,7 @@
 
 TellySkin has its own screensaver: the theme's pictures, dark and slowly moving, and a clock that changes place every minute. Choose it in Settings > Screensaver. "See it now" shows it without changing anything on the TV.
 
-Tried on an Android 15 emulator, not on a real TV yet.
+Tried on an Android 15 emulator. On a TCL TV only its preview was tried so far.
 
 ## Once, from a computer
 Many TVs have no menu for choosing a screensaver. Then TellySkin needs this permission to change it:
