@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.text.InputFilter
 import android.text.InputType
+import android.view.WindowManager.LayoutParams
 import android.widget.EditText
 import io.github.tellyskin.R
 
@@ -23,6 +24,8 @@ fun askText(context: Context, title: Int, text: String?, max: Int, type: Int = I
         .setNegativeButton(R.string.not_now, null)
         .setOnDismissListener { closed() }
         .show()
+    // Some TVs, such as TCL, open the keyboard only when asked. Without it, this looks as if nobody can type.
+    dialog.window?.setSoftInputMode(LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
     // The keyboard's own Done key saves. Otherwise it would lead to "Not now", and the text would be lost.
     field.setOnEditorActionListener { _, _, _ -> keepOnce(); dialog.dismiss(); true }
 }

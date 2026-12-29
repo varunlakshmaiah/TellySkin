@@ -33,9 +33,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import io.github.tellyskin.R
-import io.github.tellyskin.home.PanelView
 import io.github.tellyskin.home.Row
-import io.github.tellyskin.home.askText
 import io.github.tellyskin.remote.ButtonMap
 import io.github.tellyskin.remote.Buttons
 import io.github.tellyskin.remote.Job
@@ -44,7 +42,6 @@ import io.github.tellyskin.remote.PressTracker
 import io.github.tellyskin.theme.Box
 import io.github.tellyskin.theme.CLEAN
 import io.github.tellyskin.theme.StageView
-import io.github.tellyskin.theme.ThemeSpec
 import io.github.tellyskin.theme.style
 import java.util.concurrent.Executors
 
@@ -57,7 +54,7 @@ class CameraActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var grid: LinearLayout
     private lateinit var bar: Bar
-    private var panel: PanelView? = null
+    private var panel: SetupView? = null
     private var nvr: Nvr? = null
     private var at = 0
     private var tiles = emptyList<Tile>()
@@ -436,63 +433,98 @@ class CameraActivity : Activity() {
 
     // --- setup
 
-    private fun show(new: PanelView?) {
+    private fun show(new: SetupView?) {
+        panel?.closeKeyboard()
         panel?.let(root::removeView)
-        panel = new?.also { root.addView(it); it.focusFirst() }
+        panel = new?.also { root.addView(it); it.focusRow(0) }
         bar.close()
         if (new != null) { stop(); bar.visibility = View.INVISIBLE }
     }
 
-    private fun panel(title: Int, note: String, rows: List<Row>, back: () -> Unit) =
-        show(PanelView(this, ThemeSpec.PLAIN.colors, getString(title), rows, note, null, animate = false, dim = false, onClose = back))
+    private fun page(title: String, note: Int, rows: List<Row>, fields: List<Field> = emptyList(), problem: Int? = null, busy: Boolean = false, done: Int = 0, back: () -> Unit) =
+        SetupView(this, title, getString(note), problem?.let(::getString), busy, fields, rows, done, back).also(::show)
 
-    /** Back from the first setup screen: to the cameras, or out when there are none yet. */
+    /** Back from the first setup screen: to the cameras, or out when there are none yet or Settings asked. */
     private fun leaveSetup() { nvr?.takeUnless { settingUp }?.let { show(null); start() } ?: finish() }
 
+    /** What the last search found, so that Back from the login does not search again. */
+    private var found = emptyList<Device>()
+
     private fun search() {
-        list(emptyList(), R.string.nvr_searching)
+        found = emptyList()
+        list(R.string.nvr_searching, busy = true)
         val mine = panel
         worker.execute {
-            val found = discover(this)
-            main.post { if (panel === mine && !isDestroyed) list(found, if (found.isEmpty()) R.string.nvr_none else R.string.nvr_choose) }
+            val new = discover(this)
+            main.post { if (panel === mine && !isDestroyed) { found = new; list() } }
         }
     }
 
-    private fun list(found: List<Device>, note: Int) = panel(R.string.cameras, getString(note), found.map { device ->
-        Row(device.name, device.host) { form(Form(device.host)) }
-    } + Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { form(Form(nvr?.host.orEmpty())) }, ::leaveSetup)
-
-    private class Form(var host: String, var port: String = "554", var count: String = "8", var user: String = "admin", var password: String = "")
-
-    private fun form(form: Form, note: String = getString(R.string.nvr_login_note), focus: Int = 0) {
-        val number = InputType.TYPE_CLASS_NUMBER
-        val plain = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        fun row(at: Int, name: Int, value: String, max: Int, type: Int, secret: Boolean = false, set: (String) -> Unit) =
-            Row(getString(name), if (secret) "•".repeat(value.length) else value) { askText(this, name, value, max, type) { set(it); form(form, note, at) } }
-        val port = form.port.toIntOrNull()?.takeIf { it in 1..65535 }
-        val count = form.count.toIntOrNull()?.takeIf { it in 1..64 }
-        val ready = isAddress(form.host) && port != null && count != null && form.user.isNotEmpty() && form.password.isNotEmpty()
-        panel(R.string.nvr_login, note, listOf(
-            row(0, R.string.nvr_password, form.password, 64, plain or InputType.TYPE_TEXT_VARIATION_PASSWORD, secret = true) { form.password = it },
-            row(1, R.string.nvr_user, form.user, 64, plain) { form.user = it.trim() },
-            row(2, R.string.nvr_address, form.host, 100, plain or InputType.TYPE_TEXT_VARIATION_URI) { form.host = it.trim() },
-            row(3, R.string.nvr_port, form.port, 5, number) { form.port = it },
-            row(4, R.string.nvr_count, form.count, 2, number) { form.count = it },
-            Row(getString(R.string.nvr_connect), if (ready) null else getString(R.string.nvr_fill_in), run = if (ready) ({ connect(form, port!!, count!!) }) else null),
-        ), ::search)
-        panel?.focusAt(focus)
+    private fun list(note: Int = if (found.isEmpty()) R.string.nvr_none else R.string.nvr_choose, busy: Boolean = false) {
+        val again = Row(getString(R.string.nvr_search_again)) { search() }
+        page(getString(R.string.nvr_find), note, found.map { device ->
+            Row(device.name, getString(if (device.isRecorder) R.string.nvr_is_recorder else R.string.nvr_is_camera, device.host)) { login(forms.getOrPut(device.host) { Form(device.host, device.name) }) }
+        } + listOfNotNull(
+            Row(getString(R.string.nvr_by_hand), getString(R.string.nvr_by_hand_hint)) { forms.getOrPut("") { Form(nvr?.host.orEmpty()) }.let { address(it, type = it.host.isEmpty(), back = ::list) } },
+            again.takeUnless { busy },
+        ), busy = busy, back = ::leaveSetup)
     }
 
-    private fun connect(form: Form, port: Int, count: Int) {
-        panel(R.string.nvr_login, getString(R.string.nvr_connecting), listOf(Row(getString(R.string.not_now)) { form(form) })) { form(form) }
+    /** What was typed so far. It lives only while this screen is open. */
+    private class Form(var host: String, var name: String? = null, var port: String = "554", var count: String = "8", var user: String = "admin", var password: String = "", var visible: Boolean = false)
+
+    /** By the address that was found, or "" for the one entered by hand. So going back and forth loses nothing. */
+    private val forms = mutableMapOf<String, Form>()
+
+    /** Where the recorder is. */
+    private fun address(form: Form, problem: Int? = null, at: Int = 0, type: Boolean = false, back: () -> Unit) {
+        val number = InputType.TYPE_CLASS_NUMBER
+        fun next() {
+            val wrong = when {
+                !isAddress(form.host) -> 0 to R.string.nvr_bad_address
+                form.port.toIntOrNull() !in 1..65535 -> 1 to R.string.nvr_bad_port
+                form.count.toIntOrNull() !in 1..64 -> 2 to R.string.nvr_bad_count
+                else -> return login(form)
+            }
+            address(form, wrong.second, wrong.first, back = back)
+        }
+        page(getString(R.string.nvr_where), R.string.nvr_where_note, listOf(Row(getString(R.string.nvr_next)) { next() }), listOf(
+            Field(getString(R.string.nvr_address), form.host, 100, PLAIN_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { form.host = it.trim(); form.name = null },
+            Field(getString(R.string.nvr_port), form.port, 5, number) { form.port = it },
+            Field(getString(R.string.nvr_count), form.count, 2, number) { form.count = it },
+        ), problem, back = back).focusField(at, type)
+    }
+
+    private fun login(form: Form, problem: Int? = null) {
+        val page = page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_login_note, listOf(
+            Row(getString(if (form.visible) R.string.nvr_hide_password else R.string.nvr_show_password)) { form.visible = !form.visible; login(form); panel?.focusRow(0) },
+            Row(getString(R.string.nvr_connect)) {
+                when {
+                    form.user.isEmpty() -> { login(form, R.string.nvr_no_user); panel?.focusField(0, type = false) }
+                    form.password.isEmpty() -> login(form, R.string.nvr_no_password)
+                    else -> connect(form)
+                }
+            },
+            Row(getString(R.string.nvr_more), getString(R.string.nvr_more_hint, form.host, form.port, form.count)) { address(form) { login(form) } },
+        ), listOf(
+            Field(getString(R.string.nvr_user), form.user, 64, PLAIN_TEXT) { form.user = it.trim() },
+            Field(getString(R.string.nvr_password), form.password, 64, PLAIN_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, hidden = !form.visible) { form.password = it },
+        ), problem, done = 1, back = ::list)
+        // A message must be readable first, so then the keyboard waits for OK.
+        page.focusField(1, type = form.password.isEmpty() && problem == null)
+    }
+
+    private fun connect(form: Form) {
+        val port = form.port.toInt()
+        page(getString(R.string.nvr_login, form.name ?: form.host), R.string.nvr_connecting, listOf(Row(getString(R.string.nvr_cancel)) { login(form) }), busy = true) { login(form) }
         val mine = panel
         worker.execute {
             val login = Nvr(form.host, port, form.user, form.password, emptyList())
-            val (answer, cameras) = findCameras(count, login::ask)
+            val (answer, cameras) = findCameras(form.count.toInt(), login::ask)
             val new = Nvr(form.host, port, form.user, form.password, cameras)
             main.post {
                 if (panel !== mine || isDestroyed) return@post
-                if (answer != Answer.OK) return@post form(form, getString(if (answer == Answer.MISSING) R.string.nvr_empty else reason(answer)))
+                if (answer != Answer.OK) return@post login(form, when (answer) { Answer.MISSING -> R.string.nvr_empty; Answer.DENIED -> R.string.nvr_denied_check; else -> reason(answer) })
                 try { store.save(new) } catch (e: Exception) { Log.w("TellySkin", "Cannot save the recorder: ${e.javaClass.simpleName}") }
                 settingUp = false
                 watch(new)
@@ -507,6 +539,7 @@ class CameraActivity : Activity() {
         private const val VIEW = "view"
         private const val BUTTONS = "buttons"
         private const val SETUP = "setup"
+        private const val PLAIN_TEXT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 
         /** Opens the cameras of [view], or the first one. With [setup] it asks for the recorder first. This screen has its own process, so it gets the changed buttons along. */
         fun intent(context: Context, view: Job.Cameras? = null, setup: Boolean = false) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text).putExtra(SETUP, setup)

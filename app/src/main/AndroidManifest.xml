@@ -107,6 +107,7 @@
             android:process=":cameras"
             android:screenOrientation="landscape"
             android:taskAffinity=".cameras"
+            android:windowSoftInputMode="stateHidden|adjustNothing"
             tools:targetApi="33" />
         <service
             android:name=".remote.ButtonService"
