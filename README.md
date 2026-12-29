@@ -54,7 +54,7 @@ What we hold on to:
 
 ### Light on your TV
 
-Measured on a TCL Google TV with 2.4 GB of memory: 60 to 96 MB on the home screen depending on the theme, and about 5 MB to install. Theme pictures leave memory when another app opens. [All measurements](docs/compatibility.md).
+Measured on a TCL Google TV with 2.4 GB of memory: 90 to 130 MB on the home screen depending on the theme, no late frames when moving between apps, and about 4 MB to install. Theme pictures leave memory when another app opens. [All measurements](docs/compatibility.md).
 
 ## Install
 
