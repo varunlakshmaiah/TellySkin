@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import io.github.tellyskin.camera.Camera
 import io.github.tellyskin.camera.CameraActivity
+import io.github.tellyskin.camera.defaultView
 import io.github.tellyskin.camera.saveCameraNumbers
 import io.github.tellyskin.remote.Job
 import org.junit.Assert.assertEquals
@@ -87,6 +88,29 @@ class CameraSettingsTest {
         home.row("Camera 3").performClick()
         home.row("Use these cameras").performClick()
         same(CameraActivity.intent(app, Job.Cameras(listOf(1, 3))), home.opened())
+    }
+
+    @Test fun `the Cameras icon can open one camera or several`() {
+        saveCameraNumbers(app, listOf(0, 1, 2, 3).map { Camera(it, "/live/$it") })
+        val home = settings()
+        assertTrue(home.has("Default view. The Cameras icon opens: All cameras"))
+        home.row("Default view").performClick()
+        home.row("Camera 2").performClick()
+        assertEquals(listOf(2), defaultView(app))
+        assertTrue(home.has("Default view. The Cameras icon opens: Camera 2"))
+        home.row("Default view").performClick()
+        home.row("Several at once").performClick()
+        home.row("Camera 1").performClick()
+        home.row("Camera 3").performClick()
+        home.row("Use these cameras").performClick()
+        assertEquals(listOf(1, 3), defaultView(app))
+        assertTrue(home.has("Default view. The Cameras icon opens: Cameras 1, 3"))
+        assertEquals(null, shadowOf(home).nextStartedActivity)
+    }
+
+    @Test fun `a single camera needs no default`() {
+        saveCameraNumbers(app, listOf(Camera(1, "/live/1")))
+        assertTrue(!settings().has("Default view"))
     }
 
     @Test fun `every part of Settings fits on the screen`() {

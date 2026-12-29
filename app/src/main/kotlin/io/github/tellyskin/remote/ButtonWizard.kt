@@ -151,13 +151,13 @@ class ButtonWizard(private val home: HomeActivity) {
         home.panel(text(title), listOf(app, cameras) + Job.SIMPLE.map { job -> Row(jobName(job)) { choose(job) } })
     }
 
-    private fun chooseCameras(choose: (Job) -> Unit) { home.panel(text(R.string.cameras), cameraRows(choose)) }
+    private fun chooseCameras(choose: (Job) -> Unit) { home.panel(text(R.string.cameras), cameraRows(choose = choose)) }
 
-    /** Each camera, and several at once. */
-    fun cameraRows(choose: (Job.Cameras) -> Unit): List<Row> {
+    /** Each camera, and several at once. With [now], the camera that is chosen already is marked. */
+    fun cameraRows(now: List<Int>? = null, choose: (Job.Cameras) -> Unit): List<Row> {
         val all = cameraNumbers(home)
         val several = Row(text(R.string.several_cameras), text(R.string.several_cameras_hint, Job.MOST)) { chooseGroup(all - 0, emptyList(), choose) }
-        return all.map { n -> Row(cameraName(home, listOf(n))) { choose(Job.Cameras(listOf(n))) } } + listOfNotNull(several.takeIf { (all - 0).size > 1 })
+        return all.map { n -> Row(cameraName(home, listOf(n)), on = now?.let { it == listOf(n) }) { choose(Job.Cameras(listOf(n))) } } + listOfNotNull(several.takeIf { (all - 0).size > 1 })
     }
 
     private fun chooseGroup(all: List<Int>, chosen: List<Int>, choose: (Job.Cameras) -> Unit, focusAt: Int = 0) {

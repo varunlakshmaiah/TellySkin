@@ -63,20 +63,31 @@ class CameraStore(context: Context) {
 }
 
 /** Only the numbers of the cameras, for the button setup. It runs in another process, which must not need the login. */
-fun cameraNumbers(context: Context): List<Int> = try {
-    numbersFile(context).readText().split(",").mapNotNull(String::toIntOrNull)
-} catch (e: IOException) { // No cameras yet.
+fun cameraNumbers(context: Context): List<Int> = numbers(numbersFile(context))
+
+fun saveCameraNumbers(context: Context, cameras: List<Camera>) = saveNumbers(numbersFile(context), cameras.map { it.number })
+
+private fun numbers(file: File): List<Int> = try {
+    file.readText().split(",").mapNotNull(String::toIntOrNull)
+} catch (e: IOException) { // Nothing saved yet.
     emptyList()
 }
 
-fun saveCameraNumbers(context: Context, cameras: List<Camera>) = try {
-    numbersFile(context).writeText(cameras.joinToString(",") { it.number.toString() })
+private fun saveNumbers(file: File, numbers: List<Int>) = try {
+    file.writeText(numbers.joinToString(","))
 } catch (e: IOException) {
-    Log.w("TellySkin", "Cannot save the list of cameras", e)
+    Log.w("TellySkin", "Cannot save ${file.name}", e)
     Unit
 }
 
 private fun numbersFile(context: Context) = File(context.filesDir, "cameras.txt")
+
+/** The cameras that the Cameras icon opens, or empty for the first one. A file, because both processes use it. */
+fun defaultView(context: Context): List<Int> = numbers(viewFile(context))
+
+fun saveDefaultView(context: Context, numbers: List<Int>) = saveNumbers(viewFile(context), numbers)
+
+private fun viewFile(context: Context) = File(context.filesDir, "camera-view.txt")
 
 /** The names the user gave, by number. Both processes use this file, so it is read each time. */
 fun cameraNames(context: Context): Map<Int, String> = try {

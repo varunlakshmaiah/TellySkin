@@ -95,6 +95,24 @@ class CameraViewsTest {
         assertTrue(screen.says("All cameras"))
     }
 
+    @Test fun `without a button it starts with the chosen default, one camera or several`() {
+        val icon = CameraActivity.intent(app) // The home screen keeps this one, so a later choice must also count.
+        saveDefaultView(app, listOf(3))
+        val screen = open()
+        assertTrue(screen.get().says("Camera 3"))
+        saveDefaultView(app, listOf(1, 2))
+        screen.newIntent(icon)
+        assertEquals(2, screen.get().pictures())
+        screen.newIntent(CameraActivity.intent(app, Job.Cameras(listOf(5))))
+        assertEquals(1, screen.get().pictures())
+        assertTrue(screen.get().says("Camera 5"))
+    }
+
+    @Test fun `a default that is gone gives way to the first camera`() {
+        saveDefaultView(app, listOf(40))
+        assertTrue(open().get().says("All cameras"))
+    }
+
     @Test fun `a button shows its camera`() {
         val screen = open(3).get()
         assertEquals(1, screen.pictures())

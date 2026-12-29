@@ -34,7 +34,9 @@ import io.github.tellyskin.camera.CameraActivity
 import io.github.tellyskin.camera.cameraName
 import io.github.tellyskin.camera.cameraNames
 import io.github.tellyskin.camera.cameraNumbers
+import io.github.tellyskin.camera.defaultView
 import io.github.tellyskin.camera.nameCamera
+import io.github.tellyskin.camera.saveDefaultView
 import io.github.tellyskin.remote.ButtonRunner
 import io.github.tellyskin.remote.ButtonWizard
 import io.github.tellyskin.remote.Buttons
@@ -532,8 +534,16 @@ class HomeActivity : Activity() {
     /** The recorder's login stays with the camera screen. Here are only the numbers of its cameras. */
     private fun cameraRows(): List<Row> {
         val setUp = { start(CameraActivity.intent(this, setup = true)) }
-        if (cameraNumbers(this).isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
-        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+        val all = cameraNumbers(this)
+        if (all.isEmpty()) return listOf(row(R.string.cameras_set_up, R.string.cameras_set_up_hint, run = setUp))
+        val icon = defaultView(this).filter { it in all }.ifEmpty { all.take(1) }
+        val default = Row(getString(R.string.default_view), getString(R.string.default_view_hint, cameraName(this, icon))) { chooseDefaultView(icon) }
+        return wizard.cameraRows { job -> start(CameraActivity.intent(this, job)) } + listOfNotNull(default.takeIf { all.size > 1 }) + row(R.string.name_cameras, R.string.name_cameras_hint) { chooseCameraToName() } + row(R.string.nvr_setup, R.string.nvr_setup_hint, run = setUp)
+    }
+
+    private fun chooseDefaultView(now: List<Int>) {
+        val settings = overlays.last().first
+        panel(getString(R.string.default_view), wizard.cameraRows(now) { saveDefaultView(this, it.numbers); closeDownTo(settings) }, getString(R.string.default_view_note))
     }
 
     private fun chooseCameraToName(at: Int = 0, animate: Boolean = true) {

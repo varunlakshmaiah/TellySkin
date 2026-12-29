@@ -62,7 +62,7 @@ class CameraActivity : Activity() {
     private var cameras = emptyList<Camera>()
     private var at = 0
     private var tiles = emptyList<Tile>()
-    /** The numbers a button asked for. */
+    /** The numbers a button asked for, or the default view. */
     private var wanted = emptyList<Int>()
     /** The buttons the user changed, so that those for cameras also work here. */
     private var buttons = ButtonMap({ "" }, {}, SystemClock::elapsedRealtime)
@@ -91,7 +91,7 @@ class CameraActivity : Activity() {
     }
 
     private fun read(intent: Intent) {
-        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers.orEmpty()
+        wanted = (Job.parse(intent.getStringExtra(VIEW)) as? Job.Cameras)?.numbers ?: defaultView(this)
         settingUp = intent.getBooleanExtra(SETUP, false)
         val saved = intent.getStringExtra(BUTTONS).orEmpty()
         buttons = ButtonMap({ saved }, {}, SystemClock::elapsedRealtime)
@@ -595,7 +595,7 @@ class CameraActivity : Activity() {
         private const val SETUP = "setup"
         private const val PLAIN_TEXT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 
-        /** Opens the cameras of [view], or the first one. With [setup] it asks for the recorder first. This screen has its own process, so it gets the changed buttons along. */
+        /** Opens the cameras of [view], or the default view. With [setup] it asks for the recorder first. This screen has its own process, so it gets the changed buttons along. */
         fun intent(context: Context, view: Job.Cameras? = null, setup: Boolean = false) = Intent(context, CameraActivity::class.java).putExtra(VIEW, view?.text).putExtra(SETUP, setup)
             .putExtra(BUTTONS, context.getSharedPreferences("buttons", Context.MODE_PRIVATE).getString("buttons", ""))
     }
