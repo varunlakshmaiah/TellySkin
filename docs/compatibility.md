@@ -40,6 +40,7 @@ Late means more than 25 ms after the frame before it. With the arrow held down, 
 - Fire OS has no screen to turn the button service on. Use a computer. This replaces any other accessibility service that is on:
   `adb shell settings put secure enabled_accessibility_services io.github.tellyskin/io.github.tellyskin.remote.ButtonService`
   `adb shell settings put secure accessibility_enabled 1`
+- For updates from the TV, allow TellySkin under Settings > My Fire TV > Developer options > Install unknown apps.
 - Amazon's Settings opens from TellySkin. Another app that asks for the main Settings screen may land on TellySkin instead.
 - Its graphics chip is weak. All ten themes move without late frames, apart from a single one in Black silk (measured on 29 December 2026). A theme of your own stays smooth when it has at most one large light and one or two pictures that cover the screen.
 

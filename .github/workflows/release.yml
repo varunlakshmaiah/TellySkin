@@ -7,22 +7,35 @@ on:
 permissions:
   contents: read
 
+# Never two at once, and never stop one half way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
+    # Holds the signing key, and only tags that start with v may use it.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 21
-      - name: The tag must match the version
-        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - name: The tag must be on main, match the version, and have notes
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+          grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts || { echo "::error::app/build.gradle.kts has another version"; exit 1; }
+          python3 tools/release_notes.py "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
       # No shared build cache here, so nothing from a pull request can reach a release.
       - run: ./gradlew --no-build-cache testDebugUnitTest lintDebug
       - run: python3 tools/themes.py pack
@@ -39,7 +52,15 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$TELLYSKIN_KEYSTORE"
           ./gradlew --no-build-cache --no-configuration-cache assembleRelease
           cp app/build/outputs/apk/release/app-release.apk dist/TellySkin.apk
+      - name: It must be signed with the key that every TV already knows
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs dist/TellySkin.apk | tee certs.txt
+          grep -qF "certificate SHA-256 digest: $(cat docs/signing-key.sha256)" certs.txt
       - run: cd dist && sha256sum TellySkin.apk *.tvtheme > SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "TellySkin ${GITHUB_REF_NAME#v}"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/*
+      # The TVs see it as soon as this is done. A version like v1.2.3 becomes "latest", which is what the app asks for.
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file "$RUNNER_TEMP/notes.md" --title "TellySkin ${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ github.token }}
